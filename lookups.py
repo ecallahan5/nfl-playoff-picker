@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
-AFC_LOGO = "https://content.sportslogos.net/logos/7/1010/full/4cgcwgzbffxlpcbuj94601x5c.gif"
-NFC_LOGO = "https://content.sportslogos.net/logos/7/1012/full/rkqnfgtgwky3sf8viwrmze8me.gif"
+_ESPN_LOGO_BASE = "https://a.espncdn.com/i/teamlogos/nfl/500"
+
+AFC_LOGO = f"{_ESPN_LOGO_BASE}/afc.png"
+NFC_LOGO = f"{_ESPN_LOGO_BASE}/nfc.png"
 PRO_BOWL_LOGO = "https://static.www.nfl.com/image/private/t_q-best/league/rxd0qrygbde1lyvyg4hs"
 SUPER_BOWL_LOGO = "https://upload.wikimedia.org/wikipedia/en/e/ed/Super_Bowl_LXI_Logo.svg"
 
@@ -15,45 +17,45 @@ super_bowl_logo = SUPER_BOWL_LOGO
 
 TEAMS: list[dict[str, str]] = [
     # AFC East
-    {"slug": "BUF", "name": "Buffalo Bills", "conf": "AFC", "helmet": "https://content.sportslogos.net/logos/7/149/full/buffalo_bills_logo_helmet_2021_sportslogosnet-4815.png"},
-    {"slug": "NE", "name": "New England Patriots", "conf": "AFC", "helmet": "https://content.sportslogos.net/logos/7/151/full/ki7ghgfrfy7ufmkza3fetxz64.png"},
-    {"slug": "NYJ", "name": "New York Jets", "conf": "AFC", "helmet": "https://content.sportslogos.net/logos/7/152/full/8989_new_york_jets-helmet-2019.png"},
-    {"slug": "MIA", "name": "Miami Dolphins", "conf": "AFC", "helmet": "https://content.sportslogos.net/logos/7/150/full/5586_miami_dolphins-helmet-2018.png"},
+    {"slug": "BUF", "name": "Buffalo Bills", "conf": "AFC", "helmet": f"{_ESPN_LOGO_BASE}/buf.png"},
+    {"slug": "NE", "name": "New England Patriots", "conf": "AFC", "helmet": f"{_ESPN_LOGO_BASE}/ne.png"},
+    {"slug": "NYJ", "name": "New York Jets", "conf": "AFC", "helmet": f"{_ESPN_LOGO_BASE}/nyj.png"},
+    {"slug": "MIA", "name": "Miami Dolphins", "conf": "AFC", "helmet": f"{_ESPN_LOGO_BASE}/mia.png"},
     # AFC North
-    {"slug": "CIN", "name": "Cincinnati Bengals", "conf": "AFC", "helmet": "https://content.sportslogos.net/logos/7/154/full/ftn3942al0p6xnzh9lv9v11hl.png"},
-    {"slug": "BAL", "name": "Baltimore Ravens", "conf": "AFC", "helmet": "https://content.sportslogos.net/logos/7/153/full/317.png"},
-    {"slug": "PIT", "name": "Pittsburgh Steelers", "conf": "AFC", "helmet": "https://content.sportslogos.net/logos/7/156/full/972.png"},
-    {"slug": "CLE", "name": "Cleveland Browns", "conf": "AFC", "helmet": "https://content.sportslogos.net/logos/7/155/full/8711_cleveland_browns-helmet-2015.png"},
+    {"slug": "CIN", "name": "Cincinnati Bengals", "conf": "AFC", "helmet": f"{_ESPN_LOGO_BASE}/cin.png"},
+    {"slug": "BAL", "name": "Baltimore Ravens", "conf": "AFC", "helmet": f"{_ESPN_LOGO_BASE}/bal.png"},
+    {"slug": "PIT", "name": "Pittsburgh Steelers", "conf": "AFC", "helmet": f"{_ESPN_LOGO_BASE}/pit.png"},
+    {"slug": "CLE", "name": "Cleveland Browns", "conf": "AFC", "helmet": f"{_ESPN_LOGO_BASE}/cle.png"},
     # AFC South
-    {"slug": "JAX", "name": "Jacksonville Jaguars", "conf": "AFC", "helmet": "https://content.sportslogos.net/logos/7/159/full/3944_jacksonville_jaguars-helmet-2018.png"},
-    {"slug": "HOU", "name": "Houston Texans", "conf": "AFC", "helmet": "https://content.sportslogos.net/logos/7/157/full/569.png"},
-    {"slug": "IND", "name": "Indianapolis Colts", "conf": "AFC", "helmet": "https://content.sportslogos.net/logos/7/158/full/2ufhm4emsi0ga30iwqjru46mm.png"},
-    {"slug": "TEN", "name": "Tennessee Titans", "conf": "AFC", "helmet": "https://content.sportslogos.net/logos/7/160/full/6034_tennessee_titans-helmet-2018.png"},
+    {"slug": "JAX", "name": "Jacksonville Jaguars", "conf": "AFC", "helmet": f"{_ESPN_LOGO_BASE}/jax.png"},
+    {"slug": "HOU", "name": "Houston Texans", "conf": "AFC", "helmet": f"{_ESPN_LOGO_BASE}/hou.png"},
+    {"slug": "IND", "name": "Indianapolis Colts", "conf": "AFC", "helmet": f"{_ESPN_LOGO_BASE}/ind.png"},
+    {"slug": "TEN", "name": "Tennessee Titans", "conf": "AFC", "helmet": f"{_ESPN_LOGO_BASE}/ten.png"},
     # AFC West
-    {"slug": "KC", "name": "Kansas City Chiefs", "conf": "AFC", "helmet": "https://content.sportslogos.net/logos/7/162/full/mbtef36mxmdxosrpvl4hf3e8i.png"},
-    {"slug": "LV", "name": "Las Vegas Raiders", "conf": "AFC", "helmet": "https://content.sportslogos.net/logos/7/6708/full/4168_las_vegas_raiders-helmet-2020.png"},
-    {"slug": "LAC", "name": "Los Angeles Chargers", "conf": "AFC", "helmet": "https://content.sportslogos.net/logos/7/6446/full/4290_los_angeles__chargers-helmet-2020.png"},
-    {"slug": "DEN", "name": "Denver Broncos", "conf": "AFC", "helmet": "https://content.sportslogos.net/logos/7/161/full/gvbg3heqpbbmfh36ece0v7b67.png"},
+    {"slug": "KC", "name": "Kansas City Chiefs", "conf": "AFC", "helmet": f"{_ESPN_LOGO_BASE}/kc.png"},
+    {"slug": "LV", "name": "Las Vegas Raiders", "conf": "AFC", "helmet": f"{_ESPN_LOGO_BASE}/lv.png"},
+    {"slug": "LAC", "name": "Los Angeles Chargers", "conf": "AFC", "helmet": f"{_ESPN_LOGO_BASE}/lac.png"},
+    {"slug": "DEN", "name": "Denver Broncos", "conf": "AFC", "helmet": f"{_ESPN_LOGO_BASE}/den.png"},
     # NFC East
-    {"slug": "PHI", "name": "Philadelphia Eagles", "conf": "NFC", "helmet": "https://content.sportslogos.net/logos/7/167/full/58p6tm0b3zr4dsrhevp12uva4.png"},
-    {"slug": "DAL", "name": "Dallas Cowboys", "conf": "NFC", "helmet": "https://content.sportslogos.net/logos/7/165/full/o1wgfvp4km9109vj1p4fkq212.png"},
-    {"slug": "NYG", "name": "New York Giants", "conf": "NFC", "helmet": "https://content.sportslogos.net/logos/7/166/full/80fw425vg3404shgkeonlmsgf.png"},
-    {"slug": "WAS", "name": "Washington Commanders", "conf": "NFC", "helmet": "https://content.sportslogos.net/logos/7/6832/full/washington_commanders_logo_helmet_2022_sportslogosnet-9702.png"},
+    {"slug": "PHI", "name": "Philadelphia Eagles", "conf": "NFC", "helmet": f"{_ESPN_LOGO_BASE}/phi.png"},
+    {"slug": "DAL", "name": "Dallas Cowboys", "conf": "NFC", "helmet": f"{_ESPN_LOGO_BASE}/dal.png"},
+    {"slug": "NYG", "name": "New York Giants", "conf": "NFC", "helmet": f"{_ESPN_LOGO_BASE}/nyg.png"},
+    {"slug": "WAS", "name": "Washington Commanders", "conf": "NFC", "helmet": f"{_ESPN_LOGO_BASE}/wsh.png"},
     # NFC North
-    {"slug": "MIN", "name": "Minnesota Vikings", "conf": "NFC", "helmet": "https://content.sportslogos.net/logos/7/172/full/4790_minnesota_vikings-helmet-2013.png"},
-    {"slug": "GB", "name": "Green Bay Packers", "conf": "NFC", "helmet": "https://content.sportslogos.net/logos/7/171/full/559.png"},
-    {"slug": "CHI", "name": "Chicago Bears", "conf": "NFC", "helmet": "https://content.sportslogos.net/logos/7/169/full/a8zlwo4e91wi3srhc2f18l5w6.png"},
-    {"slug": "DET", "name": "Detroit Lions", "conf": "NFC", "helmet": "https://content.sportslogos.net/logos/7/170/full/5885_detroit_lions-helmet-2017.png"},
+    {"slug": "MIN", "name": "Minnesota Vikings", "conf": "NFC", "helmet": f"{_ESPN_LOGO_BASE}/min.png"},
+    {"slug": "GB", "name": "Green Bay Packers", "conf": "NFC", "helmet": f"{_ESPN_LOGO_BASE}/gb.png"},
+    {"slug": "CHI", "name": "Chicago Bears", "conf": "NFC", "helmet": f"{_ESPN_LOGO_BASE}/chi.png"},
+    {"slug": "DET", "name": "Detroit Lions", "conf": "NFC", "helmet": f"{_ESPN_LOGO_BASE}/det.png"},
     # NFC South
-    {"slug": "TB", "name": "Tampa Bay Buccaneers", "conf": "NFC", "helmet": "https://content.sportslogos.net/logos/7/176/full/5717_tampa_bay_buccaneers-helmet-2020.png"},
-    {"slug": "NO", "name": "New Orleans Saints", "conf": "NFC", "helmet": "https://content.sportslogos.net/logos/7/175/full/910.png"},
-    {"slug": "CAR", "name": "Carolina Panthers", "conf": "NFC", "helmet": "https://content.sportslogos.net/logos/7/174/full/8708_carolina_panthers-helmet-2012.png"},
-    {"slug": "ATL", "name": "Atlanta Falcons", "conf": "NFC", "helmet": "https://content.sportslogos.net/logos/7/173/full/3438_atlanta_falcons-helmet-2020.png"},
+    {"slug": "TB", "name": "Tampa Bay Buccaneers", "conf": "NFC", "helmet": f"{_ESPN_LOGO_BASE}/tb.png"},
+    {"slug": "NO", "name": "New Orleans Saints", "conf": "NFC", "helmet": f"{_ESPN_LOGO_BASE}/no.png"},
+    {"slug": "CAR", "name": "Carolina Panthers", "conf": "NFC", "helmet": f"{_ESPN_LOGO_BASE}/car.png"},
+    {"slug": "ATL", "name": "Atlanta Falcons", "conf": "NFC", "helmet": f"{_ESPN_LOGO_BASE}/atl.png"},
     # NFC West
-    {"slug": "SF", "name": "San Francisco 49ers", "conf": "NFC", "helmet": "https://content.sportslogos.net/logos/7/179/full/vj3mzax8z0hvgafjtsccwcqde.png"},
-    {"slug": "SEA", "name": "Seattle Seahawks", "conf": "NFC", "helmet": "https://content.sportslogos.net/logos/7/180/full/3736_seattle_seahawks-helmet-2012.png"},
-    {"slug": "ARI", "name": "Arizona Cardinals", "conf": "NFC", "helmet": "https://content.sportslogos.net/logos/7/177/full/arizona_cardinals_logo_helmet_20059980.png"},
-    {"slug": "LAR", "name": "Los Angeles Rams", "conf": "NFC", "helmet": "https://content.sportslogos.net/logos/7/5941/full/3521_los_angeles_rams-helmet-2020.png"},
+    {"slug": "SF", "name": "San Francisco 49ers", "conf": "NFC", "helmet": f"{_ESPN_LOGO_BASE}/sf.png"},
+    {"slug": "SEA", "name": "Seattle Seahawks", "conf": "NFC", "helmet": f"{_ESPN_LOGO_BASE}/sea.png"},
+    {"slug": "ARI", "name": "Arizona Cardinals", "conf": "NFC", "helmet": f"{_ESPN_LOGO_BASE}/ari.png"},
+    {"slug": "LAR", "name": "Los Angeles Rams", "conf": "NFC", "helmet": f"{_ESPN_LOGO_BASE}/lar.png"},
 ]
 
 TEAMS_BY_SLUG: dict[str, dict[str, str]] = {team["slug"]: team for team in TEAMS}
@@ -103,6 +105,6 @@ def get_slug_from_label(label_or_slug: str | None) -> str | None:
 
 
 def get_helmet_url(label_or_slug: str | None) -> str | None:
-    """Return the helmet image URL for a team slug, team name, or seeded label."""
+    """Return the logo image URL for a team slug, team name, or seeded label."""
     slug = get_slug_from_label(label_or_slug)
     return TEAMS_BY_SLUG[slug]["helmet"] if slug else None

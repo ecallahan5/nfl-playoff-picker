@@ -63,7 +63,7 @@ with tab_popularity:
             st.caption("Most Popular Champion Pick")
             helmet = lookups.get_helmet_url(top_pick["Pick"])
             if helmet:
-                st.image(helmet)
+                st.image(helmet, width=140)
             st.metric(
                 top_pick["Pick"],
                 f"{top_pick['Pct']}%",
