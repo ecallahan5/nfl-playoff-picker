@@ -1,11 +1,14 @@
-"""Central configuration for the current NFL playoff season.
+"""Central configuration for the current NFL playoff season and archived seasons.
 
-Update this single file each year (year, Super Bowl name/logo, worksheet tab,
-seeds, ENTRIES_OPEN) and after each playoff game (RESULTS) to drive bracket
-submission, live standings, and the scenario simulator.
+Update the active season constants each year (year, Super Bowl name/logo,
+worksheet tab, seeds, ENTRIES_OPEN) and after each playoff game (RESULTS) to
+drive bracket submission, live standings, the bracket viewer, and the scenario
+simulator.
 """
 
 from __future__ import annotations
+
+from typing import Any
 
 SEASON_YEAR: int = 2027
 SUPER_BOWL_NAME: str = "Super Bowl LXI"
@@ -59,7 +62,7 @@ SEEDS: dict[str, dict[int, str]] = {
 # Actual completed playoff results (update as games finish).
 # Use team slugs (e.g., "BUF", "SF") for NFL teams and "AFC"/"NFC" for Pro Bowl.
 # Leave lists empty or values as None while games are undecided.
-RESULTS: dict[str, object] = {
+RESULTS: dict[str, Any] = {
     "AFC": {
         "wc": [],
         "div": [],
@@ -73,3 +76,84 @@ RESULTS: dict[str, object] = {
     "pro_bowl": None,
     "super_bowl": None,
 }
+
+# Past seasons archived in the same Google Sheet.
+# worksheet_name=None reads the original first worksheet tab (index 0).
+ARCHIVED_SEASONS: dict[int, dict[str, Any]] = {
+    2026: {
+        "year": 2026,
+        "super_bowl_name": "Super Bowl LX",
+        "super_bowl_logo": (
+            "https://pbs.twimg.com/media/Gib0Wz0XEAAow6H?format=jpg&name=large"
+        ),
+        "worksheet_name": None,
+        "entries_open": False,
+        "scoring": {"wc": 1, "div": 2, "conf": 4, "pro": 1, "sb": 6},
+        "seeds": {
+            "AFC": {
+                1: "DEN",
+                2: "NE",
+                3: "JAX",
+                4: "PIT",
+                5: "HOU",
+                6: "BUF",
+                7: "LAC",
+            },
+            "NFC": {
+                1: "SEA",
+                2: "CHI",
+                3: "PHI",
+                4: "CAR",
+                5: "LAR",
+                6: "SF",
+                7: "GB",
+            },
+        },
+        "results": {
+            "AFC": {
+                "wc": ["NE", "BUF", "HOU"],
+                "div": ["DEN", "NE"],
+                "conf": "NE",
+            },
+            "NFC": {
+                "wc": ["CHI", "SF", "LAR"],
+                "div": ["SEA", "LAR"],
+                "conf": "SEA",
+            },
+            "pro_bowl": "NFC",
+            "super_bowl": "SEA",
+        },
+    },
+}
+
+
+def get_current_season() -> dict[str, Any]:
+    """Return the active season configuration as a normalized dictionary."""
+    return {
+        "year": SEASON_YEAR,
+        "super_bowl_name": SUPER_BOWL_NAME,
+        "super_bowl_logo": SUPER_BOWL_LOGO,
+        "worksheet_name": WORKSHEET_NAME,
+        "entries_open": ENTRIES_OPEN,
+        "scoring": SCORING,
+        "seeds": SEEDS,
+        "results": RESULTS,
+    }
+
+
+def get_all_seasons() -> dict[int, dict[str, Any]]:
+    """Return all seasons (active + archived), ordered newest first."""
+    seasons: dict[int, dict[str, Any]] = {SEASON_YEAR: get_current_season()}
+    for year in sorted(ARCHIVED_SEASONS.keys(), reverse=True):
+        if year not in seasons:
+            seasons[year] = ARCHIVED_SEASONS[year]
+    return seasons
+
+
+def get_season(year: int | None = None) -> dict[str, Any]:
+    """Return the configuration dict for a given season year (defaults to current)."""
+    if year is None or year == SEASON_YEAR:
+        return get_current_season()
+    if year in ARCHIVED_SEASONS:
+        return ARCHIVED_SEASONS[year]
+    raise KeyError(f"Unknown season year: {year!r}")

@@ -1,4 +1,4 @@
-"""Dynamic playoff scenario simulator driven by season.RESULTS."""
+"""Dynamic playoff scenario simulator driven by the selected season's results."""
 
 from __future__ import annotations
 
@@ -11,26 +11,41 @@ import bracket
 import lookups
 import season
 import sheets
+import ui
 
 st.set_page_config(
     page_title="Scenario Simulator",
     layout="wide",
 )
 
-st.title("Let's Play What If!")
+active = ui.select_season_sidebar()
+year = active["year"]
+seeds = active["seeds"]
+results = active["results"]
+scoring = active["scoring"]
+sb_name = active["super_bowl_name"]
+
+st.title(f"Let's Play What If! ({year})")
 st.caption("Choose different outcomes for the remaining playoff games to see who will win!")
 
-entries = sheets.load_entries()
+entries = sheets.load_entries(active["worksheet_name"])
 if not entries:
-    st.info("No entries have been submitted yet.")
+    msg = f"No entries have been submitted yet for {year}."
+    if year == season.SEASON_YEAR and season.ARCHIVED_SEASONS:
+        latest_archive = max(season.ARCHIVED_SEASONS.keys())
+        msg += f" Switch to **{latest_archive} (Archive)** in the sidebar to simulate last season's pool!"
+    st.info(msg)
     st.stop()
 
-season_complete = bracket.is_season_complete(season.RESULTS)
+season_complete = bracket.is_season_complete(results, seeds)
 
 simulate_from_scratch = False
 if season_complete:
-    st.info(f"All {season.SEASON_YEAR} playoff games are complete! Showing final standings below.")
-    simulate_from_scratch = st.checkbox("Simulate the full bracket from scratch instead")
+    st.info(f"All {year} playoff games are complete! Showing final standings below.")
+    simulate_from_scratch = st.checkbox(
+        "Simulate the full bracket from scratch instead",
+        key=f"sim_scratch_{year}",
+    )
 
 base_results: dict[str, Any] = (
     {
@@ -40,17 +55,20 @@ base_results: dict[str, Any] = (
         "super_bowl": None,
     }
     if simulate_from_scratch
-    else season.RESULTS
+    else results
 )
 
 # ---------------------------------------------------------------------------
 # 1. Wild Card Round
 # ---------------------------------------------------------------------------
 decided_wc = {
-    conf: bracket.get_decided_conference_winners(base_results, conf, "wc")
+    conf: bracket.get_decided_conference_winners(base_results, conf, "wc", seeds)
     for conf in ("AFC", "NFC")
 }
-wc_matchups = {conf: bracket.get_wild_card_matchups(conf) for conf in ("AFC", "NFC")}
+wc_matchups = {
+    conf: bracket.get_wild_card_matchups(conf, seeds)
+    for conf in ("AFC", "NFC")
+}
 wc_undecided = {
     conf: [
         (idx, matchup)
@@ -79,7 +97,7 @@ if wc_undecided["AFC"] or wc_undecided["NFC"]:
                         matchup,
                         index=None,
                         placeholder="Who Wins?",
-                        key=f"sim_{conf}_wc_{idx}",
+                        key=f"sim_{year}_{conf}_wc_{idx}",
                     )
                     sim_wc[conf].append(choice)
 else:
@@ -93,11 +111,11 @@ else:
 # 2. Divisional Round
 # ---------------------------------------------------------------------------
 decided_div = {
-    conf: bracket.get_decided_conference_winners(base_results, conf, "div")
+    conf: bracket.get_decided_conference_winners(base_results, conf, "div", seeds)
     for conf in ("AFC", "NFC")
 }
 div_matchups = {
-    conf: bracket.get_divisional_matchups(conf, sim_wc[conf])
+    conf: bracket.get_divisional_matchups(conf, sim_wc[conf], seeds)
     for conf in ("AFC", "NFC")
 }
 
@@ -139,7 +157,7 @@ if div_needs_input:
                         matchup,
                         index=None,
                         placeholder="Who Wins?",
-                        key=f"sim_{conf}_div_{idx}",
+                        key=f"sim_{year}_{conf}_div_{idx}",
                     )
                     resolved.append(choice)
         sim_div[conf] = resolved
@@ -154,7 +172,7 @@ else:
 # 3. Conference Championship Round
 # ---------------------------------------------------------------------------
 decided_conf = {
-    conf: bracket.get_decided_conference_winners(base_results, conf, "conf")
+    conf: bracket.get_decided_conference_winners(base_results, conf, "conf", seeds)
     for conf in ("AFC", "NFC")
 }
 conf_matchups = {
@@ -205,7 +223,7 @@ if conf_locked["AFC"] is None or conf_locked["NFC"] is None:
                     (away, home),
                     index=None,
                     placeholder="Who Wins?",
-                    key=f"sim_{conf}_champ",
+                    key=f"sim_{year}_{conf}_champ",
                 )
             with c_right:
                 home_helmet = lookups.get_helmet_url(home)
@@ -230,7 +248,7 @@ if sim_pb not in ("AFC", "NFC"):
             ("AFC", "NFC"),
             index=None,
             placeholder="Who Wins?",
-            key="sim_pro_bowl",
+            key=f"sim_{year}_pro_bowl",
         )
     with img_nn:
         st.image(lookups.NFC_LOGO)
@@ -238,12 +256,12 @@ if sim_pb not in ("AFC", "NFC"):
 # ---------------------------------------------------------------------------
 # 5. Super Bowl
 # ---------------------------------------------------------------------------
-locked_sb = bracket.slug_to_seed_label(base_results.get("super_bowl"))
+locked_sb = bracket.slug_to_seed_label(base_results.get("super_bowl"), seeds)
 sim_sb: str | None = locked_sb
 
 if sim_sb is None:
     st.divider()
-    st.subheader(season.SUPER_BOWL_NAME, divider=True)
+    st.subheader(sb_name, divider=True)
     sb_matchup = bracket.get_super_bowl_matchup(sim_conf["AFC"], sim_conf["NFC"])
     img_afc_champ, _, sb_col, _, img_nfc_champ = st.columns(5)
 
@@ -259,11 +277,11 @@ if sim_sb is None:
             st.caption("Choose both Conference Champions first.")
         else:
             sim_sb = st.selectbox(
-                f"{season.SUPER_BOWL_NAME} Winner",
+                f"{sb_name} Winner",
                 sb_matchup,
                 index=None,
                 placeholder="Who Wins?",
-                key="sim_super_bowl",
+                key=f"sim_{year}_super_bowl",
             )
 
     with img_nfc_champ:
@@ -297,9 +315,10 @@ simulated_results: dict[str, Any] = {
 
 sim_rows = bracket.score_simulated_entries(
     entries,
-    season.RESULTS,
+    results,
     simulated_results,
-    season.SCORING,
+    scoring,
+    seeds,
 )
 sim_standings = pd.DataFrame(sim_rows).set_index("Name")
 st.dataframe(sim_standings, use_container_width=True)

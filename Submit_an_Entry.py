@@ -25,12 +25,22 @@ if not season.ENTRIES_OPEN:
     )
     st.info(
         f"{closed_msg} "
-        "Use the sidebar to check **Live Standings** or try the **Scenario Simulator**."
+        "Use the sidebar to check **Live Standings**, **Bracket Viewer**, "
+        "or try the **Scenario Simulator**."
     )
     st.stop()
 
+existing_entries = sheets.load_entries()
+
 st.header("What is your name?", divider=True)
 name = st.text_input("Name", placeholder="Enter your name")
+
+duplicate_name = bracket.find_duplicate_name(name, existing_entries)
+if duplicate_name:
+    st.warning(
+        f"An entry under **{duplicate_name}** already exists for {season.SEASON_YEAR}. "
+        "Consider adding a last initial or nickname to avoid duplicates."
+    )
 
 # ---------------------------------------------------------------------------
 # 1. Wild Card Picks
@@ -265,9 +275,27 @@ with st.expander("Check Your Picks and Send Them!", expanded=True):
                     st.image(helmet_url)
                 st.write(picks["SB"])
 
-            if st.button("Submit Your Picks!", type="primary", use_container_width=True):
+            allow_duplicate = True
+            if duplicate_name:
+                allow_duplicate = st.checkbox(
+                    f"Submit another entry under '{duplicate_name}' anyway",
+                    key="confirm_duplicate_submission",
+                )
+
+            already_submitted = st.session_state.get("last_submitted_name") == name.strip()
+            if already_submitted:
+                st.success(f"Picks already submitted for {name.strip()}!")
+
+            submit_disabled = (not allow_duplicate) or already_submitted
+            if st.button(
+                "Submit Your Picks!",
+                type="primary",
+                use_container_width=True,
+                disabled=submit_disabled,
+            ):
                 final_picks = {k: str(v) for k, v in picks.items()}
                 with st.spinner("Submitting your bracket..."):
                     sheets.append_entry(name, final_picks)
+                st.session_state["last_submitted_name"] = name.strip()
                 st.success(f"Picks submitted successfully for {name.strip()}!")
                 st.toast(f"Your {season.SUPER_BOWL_NAME} bracket has been recorded!", icon="✅")

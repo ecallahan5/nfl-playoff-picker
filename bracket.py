@@ -1,4 +1,4 @@
-"""Pure NFL playoff bracket, reseeding, scoring, and submission logic.
+"""Pure NFL playoff bracket, reseeding, scoring, analysis, and submission logic.
 
 This module intentionally avoids Streamlit and Google Sheets dependencies so
 all business rules can be tested directly with Python's standard unittest suite.
@@ -6,6 +6,7 @@ all business rules can be tested directly with Python's standard unittest suite.
 
 from __future__ import annotations
 
+from collections import Counter
 from typing import Any
 
 import lookups
@@ -16,6 +17,14 @@ DIV_COLUMNS = ("D1", "D2", "D3", "D4")
 CONF_COLUMNS = ("AFC", "NFC")
 PRO_BOWL_COLUMN = "PB"
 SUPER_BOWL_COLUMN = "SB"
+ALL_PICK_COLUMNS = (
+    *WC_COLUMNS,
+    *DIV_COLUMNS,
+    *CONF_COLUMNS,
+    PRO_BOWL_COLUMN,
+    SUPER_BOWL_COLUMN,
+)
+TOTAL_GAMES = 14
 
 REQUIRED_PICK_FIELDS = (
     ("WC1", "AFC Wild Card 1"),
@@ -214,6 +223,21 @@ def normalize_results(
     }
 
 
+def count_completed_games(
+    results: dict[str, Any],
+    seeds: dict[str, dict[int, str]] | None = None,
+) -> int:
+    """Return how many of the 14 playoff/Pro Bowl games have been decided."""
+    norm = normalize_results(results, seeds)
+    return (
+        len(norm["wc"])
+        + len(norm["div"])
+        + len(norm["conf"])
+        + len(norm["pro"])
+        + len(norm["sb"])
+    )
+
+
 def is_season_complete(
     results: dict[str, Any],
     seeds: dict[str, dict[int, str]] | None = None,
@@ -227,6 +251,238 @@ def is_season_complete(
         and len(norm["pro"]) == 1
         and len(norm["sb"]) == 1
     )
+
+
+def get_eliminated_teams(
+    results: dict[str, Any],
+    seeds: dict[str, dict[int, str]] | None = None,
+) -> set[str]:
+    """Return the set of seeded team labels that have already been eliminated."""
+    eliminated: set[str] = set()
+    conf_champs: dict[str, str | None] = {"AFC": None, "NFC": None}
+
+    for conf in ("AFC", "NFC"):
+        decided_wc = get_decided_conference_winners(results, conf, "wc", seeds)
+        wc_winners: list[str | None] = []
+        for away, home in get_wild_card_matchups(conf, seeds):
+            winner = find_decided_winner((away, home), decided_wc)
+            wc_winners.append(winner)
+            if winner is not None:
+                eliminated.add(home if winner == away else away)
+
+        div_matchups = get_divisional_matchups(conf, wc_winners, seeds)
+        if div_matchups is None:
+            continue
+
+        decided_div = get_decided_conference_winners(results, conf, "div", seeds)
+        div_winners: list[str | None] = []
+        for away, home in div_matchups:
+            winner = find_decided_winner((away, home), decided_div)
+            div_winners.append(winner)
+            if winner is not None:
+                eliminated.add(home if winner == away else away)
+
+        conf_matchup = get_conference_matchup(div_winners)
+        if conf_matchup is None:
+            continue
+
+        decided_conf = get_decided_conference_winners(results, conf, "conf", seeds)
+        champ = find_decided_winner(conf_matchup, decided_conf)
+        conf_champs[conf] = champ
+        if champ is not None:
+            away, home = conf_matchup
+            eliminated.add(home if champ == away else away)
+
+    sb_matchup = get_super_bowl_matchup(conf_champs["AFC"], conf_champs["NFC"])
+    sb_winner = slug_to_seed_label(results.get("super_bowl"), seeds)
+    if sb_matchup is not None and sb_winner is not None:
+        afc_champ, nfc_champ = sb_matchup
+        if sb_winner == afc_champ:
+            eliminated.add(nfc_champ)
+        elif sb_winner == nfc_champ:
+            eliminated.add(afc_champ)
+
+    return eliminated
+
+
+def _get_undecided_divisional_matchups(
+    results: dict[str, Any],
+    seeds: dict[str, dict[int, str]] | None = None,
+) -> list[tuple[str, str]]:
+    """Return known Divisional matchups that do not yet have a decided winner."""
+    undecided: list[tuple[str, str]] = []
+    for conf in ("AFC", "NFC"):
+        decided_wc = get_decided_conference_winners(results, conf, "wc", seeds)
+        wc_winners = [
+            find_decided_winner(m, decided_wc)
+            for m in get_wild_card_matchups(conf, seeds)
+        ]
+        div_matchups = get_divisional_matchups(conf, wc_winners, seeds)
+        if div_matchups is None:
+            continue
+        decided_div = get_decided_conference_winners(results, conf, "div", seeds)
+        for matchup in div_matchups:
+            if find_decided_winner(matchup, decided_div) is None:
+                undecided.append(matchup)
+    return undecided
+
+
+def evaluate_pick_status(
+    column: str,
+    pick: str | None,
+    results: dict[str, Any],
+    seeds: dict[str, dict[int, str]] | None = None,
+    *,
+    normalized_results: dict[str, set[str]] | None = None,
+    eliminated_teams: set[str] | None = None,
+) -> str:
+    """Evaluate a single bracket pick as 'correct', 'wrong', 'pending', or 'empty'."""
+    cleaned = _clean_str(pick)
+    if not cleaned:
+        return "empty"
+
+    norm = (
+        normalized_results
+        if normalized_results is not None
+        else normalize_results(results, seeds)
+    )
+    eliminated = (
+        eliminated_teams
+        if eliminated_teams is not None
+        else get_eliminated_teams(results, seeds)
+    )
+
+    if column in WC_COLUMNS:
+        if cleaned in norm["wc"]:
+            return "correct"
+        if cleaned in eliminated or len(norm["wc"]) == 6:
+            return "wrong"
+        return "pending"
+
+    if column in DIV_COLUMNS:
+        if cleaned in norm["div"]:
+            return "correct"
+        if cleaned in eliminated or len(norm["div"]) == 4:
+            return "wrong"
+        return "pending"
+
+    if column in CONF_COLUMNS:
+        if cleaned in norm["conf"]:
+            return "correct"
+        if cleaned in eliminated or len(norm["conf"]) == 2:
+            return "wrong"
+        return "pending"
+
+    if column == PRO_BOWL_COLUMN:
+        if not norm["pro"]:
+            return "pending"
+        return "correct" if cleaned.upper() in norm["pro"] else "wrong"
+
+    if column == SUPER_BOWL_COLUMN:
+        if cleaned in norm["sb"]:
+            return "correct"
+        if norm["sb"] or cleaned in eliminated:
+            return "wrong"
+        return "pending"
+
+    return "pending"
+
+
+def compute_max_possible(
+    entry: dict[str, Any],
+    results: dict[str, Any],
+    scoring: dict[str, int] | None = None,
+    seeds: dict[str, dict[int, str]] | None = None,
+    *,
+    normalized_results: dict[str, set[str]] | None = None,
+    eliminated_teams: set[str] | None = None,
+    undecided_div_matchups: list[tuple[str, str]] | None = None,
+) -> int:
+    """Calculate the maximum total points an entry can still achieve."""
+    mult = scoring if scoring is not None else season.SCORING
+    norm = (
+        normalized_results
+        if normalized_results is not None
+        else normalize_results(results, seeds)
+    )
+    eliminated = (
+        eliminated_teams
+        if eliminated_teams is not None
+        else get_eliminated_teams(results, seeds)
+    )
+    div_open = (
+        undecided_div_matchups
+        if undecided_div_matchups is not None
+        else _get_undecided_divisional_matchups(results, seeds)
+    )
+
+    base = score_entry(entry, norm, mult)["Total"]
+    remaining = 0
+
+    # Wild Card pending picks (deduplicated)
+    pending_wc = {
+        _clean_str(entry.get(col))
+        for col in WC_COLUMNS
+        if evaluate_pick_status(
+            col, entry.get(col), results, seeds,
+            normalized_results=norm, eliminated_teams=eliminated,
+        )
+        == "pending"
+    }
+    remaining += len(pending_wc) * mult["wc"]
+
+    # Divisional pending picks (cap to 1 winner per known undecided head-to-head matchup)
+    pending_div = {
+        _clean_str(entry.get(col))
+        for col in DIV_COLUMNS
+        if evaluate_pick_status(
+            col, entry.get(col), results, seeds,
+            normalized_results=norm, eliminated_teams=eliminated,
+        )
+        == "pending"
+    }
+    div_conflicts = sum(
+        1 for away, home in div_open if away in pending_div and home in pending_div
+    )
+    remaining += max(0, len(pending_div) - div_conflicts) * mult["div"]
+
+    # Conference Championship pending picks (at most 1 per conference)
+    pending_conf_by_confs: set[str] = set()
+    for col in CONF_COLUMNS:
+        pick = _clean_str(entry.get(col))
+        if (
+            evaluate_pick_status(
+                col, pick, results, seeds,
+                normalized_results=norm, eliminated_teams=eliminated,
+            )
+            == "pending"
+        ):
+            slug = lookups.get_slug_from_label(pick)
+            conf_key = lookups.get_team(slug)["conf"] if slug else col
+            pending_conf_by_confs.add(conf_key)
+    remaining += len(pending_conf_by_confs) * mult["conf"]
+
+    # Pro Bowl pending pick
+    if (
+        evaluate_pick_status(
+            PRO_BOWL_COLUMN, entry.get(PRO_BOWL_COLUMN), results, seeds,
+            normalized_results=norm, eliminated_teams=eliminated,
+        )
+        == "pending"
+    ):
+        remaining += mult["pro"]
+
+    # Super Bowl pending pick
+    if (
+        evaluate_pick_status(
+            SUPER_BOWL_COLUMN, entry.get(SUPER_BOWL_COLUMN), results, seeds,
+            normalized_results=norm, eliminated_teams=eliminated,
+        )
+        == "pending"
+    ):
+        remaining += mult["sb"]
+
+    return base + remaining
 
 
 def score_entry(
@@ -281,10 +537,49 @@ def score_entries(
     scoring: dict[str, int] | None = None,
     seeds: dict[str, dict[int, str]] | None = None,
 ) -> list[dict[str, Any]]:
-    """Score all entries and return them sorted by Total descending, Name ascending."""
+    """Score all entries with Max Possible and Status, sorted by Total desc, Max Possible desc."""
+    if not entries:
+        return []
+
     norm = normalize_results(results, seeds)
-    scored = [score_entry(entry, norm, scoring) for entry in entries]
-    scored.sort(key=lambda row: (-row["Total"], row["Name"].lower()))
+    eliminated = get_eliminated_teams(results, seeds)
+    div_open = _get_undecided_divisional_matchups(results, seeds)
+    complete = is_season_complete(results, seeds)
+
+    scored: list[dict[str, Any]] = []
+    for entry in entries:
+        row = score_entry(entry, norm, scoring)
+        row["Max Possible"] = compute_max_possible(
+            entry,
+            results,
+            scoring,
+            seeds,
+            normalized_results=norm,
+            eliminated_teams=eliminated,
+            undecided_div_matchups=div_open,
+        )
+        scored.append(row)
+
+    leader_score = max(row["Total"] for row in scored)
+    leader_count = sum(1 for row in scored if row["Total"] == leader_score)
+
+    for row in scored:
+        if complete:
+            if row["Total"] == leader_score:
+                row["Status"] = "🏆 Champion" if leader_count == 1 else "🏆 Co-Champion"
+            else:
+                row["Status"] = "Finished"
+        else:
+            if row["Max Possible"] < leader_score:
+                row["Status"] = "Eliminated"
+            elif row["Total"] == leader_score and leader_score > 0:
+                row["Status"] = "Leader" if leader_count == 1 else "Tied 1st"
+            elif row["Max Possible"] == leader_score and row["Total"] < leader_score:
+                row["Status"] = "Can Tie"
+            else:
+                row["Status"] = "Alive"
+
+    scored.sort(key=lambda row: (-row["Total"], -row["Max Possible"], row["Name"].lower()))
     return scored
 
 
@@ -316,6 +611,51 @@ def score_simulated_entries(
         key=lambda row: (-row["Simulated Total"], -row["Current Total"], row["Name"].lower())
     )
     return rows
+
+
+def compute_pick_popularity(
+    entries: list[dict[str, Any]],
+    columns: tuple[str, ...] | list[str],
+) -> list[dict[str, Any]]:
+    """Compute pick counts and percentages across `entries` for the specified columns."""
+    total_entries = len(entries)
+    if total_entries == 0:
+        return []
+
+    counts: Counter[str] = Counter()
+    for entry in entries:
+        seen_in_entry: set[str] = set()
+        for col in columns:
+            val = _clean_str(entry.get(col))
+            if val and val not in seen_in_entry:
+                counts[val] += 1
+                seen_in_entry.add(val)
+
+    rows = [
+        {
+            "Pick": pick,
+            "Count": count,
+            "Pct": round((count / total_entries) * 100, 1),
+        }
+        for pick, count in counts.items()
+    ]
+    rows.sort(key=lambda row: (-row["Count"], row["Pick"]))
+    return rows
+
+
+def find_duplicate_name(
+    name: str | None,
+    existing_entries: list[dict[str, Any]],
+) -> str | None:
+    """Return the matching existing Name if `name` already exists (case-insensitive)."""
+    cleaned = _clean_str(name).lower()
+    if not cleaned:
+        return None
+    for entry in existing_entries:
+        existing = _clean_str(entry.get("Name"))
+        if existing.lower() == cleaned:
+            return existing
+    return None
 
 
 def validate_submission(

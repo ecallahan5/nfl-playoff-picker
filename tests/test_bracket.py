@@ -1,4 +1,4 @@
-"""Unit tests for lookups, season configuration, and bracket logic."""
+"""Unit tests for lookups, season configuration, bracket scoring, and analytics."""
 
 from __future__ import annotations
 
@@ -39,26 +39,36 @@ class TestLookups(unittest.TestCase):
         self.assertEqual(lookups.get_helmet_url(label), lookups.get_helmet_url("SEA"))
 
 
-class TestCurrentSeasonConfig(unittest.TestCase):
-    def test_seeds_are_complete_unique_and_match_conferences(self) -> None:
-        for conf in ("AFC", "NFC"):
-            self.assertEqual(set(season.SEEDS[conf].keys()), {1, 2, 3, 4, 5, 6, 7})
-            slugs = list(season.SEEDS[conf].values())
-            self.assertEqual(len(slugs), len(set(slugs)), f"Duplicate seeds in {conf}")
-            for slug in slugs:
-                team = lookups.get_team(slug)
-                self.assertEqual(team["conf"], conf, f"{slug} is not in {conf}")
+class TestSeasonConfigAndArchive(unittest.TestCase):
+    def test_all_seasons_have_valid_seeds_and_results(self) -> None:
+        all_seasons = season.get_all_seasons()
+        self.assertIn(2027, all_seasons)
+        self.assertIn(2026, all_seasons)
+        self.assertEqual(list(all_seasons.keys())[0], 2027)
 
-    def test_current_results_normalize_cleanly(self) -> None:
-        normalized = bracket.normalize_results(season.RESULTS, season.SEEDS)
-        self.assertEqual(set(normalized.keys()), {"wc", "div", "conf", "pro", "sb"})
+        for year, cfg in all_seasons.items():
+            for conf in ("AFC", "NFC"):
+                self.assertEqual(set(cfg["seeds"][conf].keys()), {1, 2, 3, 4, 5, 6, 7})
+                slugs = list(cfg["seeds"][conf].values())
+                self.assertEqual(len(slugs), len(set(slugs)), f"Duplicate seeds in {year} {conf}")
+                for slug in slugs:
+                    team = lookups.get_team(slug)
+                    self.assertEqual(team["conf"], conf, f"{slug} is not in {conf}")
 
-    def test_2027_season_metadata(self) -> None:
-        self.assertEqual(season.SEASON_YEAR, 2027)
-        self.assertEqual(season.SUPER_BOWL_NAME, "Super Bowl LXI")
-        self.assertEqual(season.WORKSHEET_NAME, "2027")
-        self.assertFalse(season.ENTRIES_OPEN)
-        self.assertFalse(bracket.is_season_complete(season.RESULTS))
+            normalized = bracket.normalize_results(cfg["results"], cfg["seeds"])
+            self.assertEqual(set(normalized.keys()), {"wc", "div", "conf", "pro", "sb"})
+
+    def test_2027_and_2026_metadata(self) -> None:
+        s2027 = season.get_season(2027)
+        self.assertEqual(s2027["super_bowl_name"], "Super Bowl LXI")
+        self.assertEqual(s2027["worksheet_name"], "2027")
+        self.assertFalse(s2027["entries_open"])
+        self.assertFalse(bracket.is_season_complete(s2027["results"], s2027["seeds"]))
+
+        s2026 = season.get_season(2026)
+        self.assertEqual(s2026["super_bowl_name"], "Super Bowl LX")
+        self.assertIsNone(s2026["worksheet_name"])
+        self.assertTrue(bracket.is_season_complete(s2026["results"], s2026["seeds"]))
 
 
 class TestBracketReseeding(unittest.TestCase):
@@ -123,7 +133,7 @@ class TestBracketReseeding(unittest.TestCase):
         self.assertIsNone(bracket.get_super_bowl_matchup("2. New England Patriots", None))
 
 
-class TestScoringAndSimulation(unittest.TestCase):
+class TestScoringEliminationAndAnalytics(unittest.TestCase):
     def setUp(self) -> None:
         self.perfect_entry = {
             "Name": "Alice",
@@ -144,7 +154,7 @@ class TestScoringAndSimulation(unittest.TestCase):
         }
         self.partial_entry = {
             "Name": "Bob",
-            "WC1": " 2. New England Patriots ",  # extra whitespace
+            "WC1": " 2. New England Patriots ",
             "WC2": "3. Jacksonville Jaguars",
             "WC3": "4. Pittsburgh Steelers",
             "WC4": "7. Green Bay Packers",
@@ -160,8 +170,10 @@ class TestScoringAndSimulation(unittest.TestCase):
             "SB": "2. New England Patriots",
         }
 
-    def test_perfect_score_complete_results(self) -> None:
-        self.assertTrue(bracket.is_season_complete(SAMPLE_COMPLETE_RESULTS, SAMPLE_SEEDS))
+    def test_perfect_score_and_complete_status(self) -> None:
+        self.assertEqual(
+            bracket.count_completed_games(SAMPLE_COMPLETE_RESULTS, SAMPLE_SEEDS), 14
+        )
         standings = bracket.score_entries(
             [self.partial_entry, self.perfect_entry],
             SAMPLE_COMPLETE_RESULTS,
@@ -171,15 +183,72 @@ class TestScoringAndSimulation(unittest.TestCase):
         # Max points: 6*1 + 4*2 + 2*4 + 1*1 + 1*6 = 29
         self.assertEqual(standings[0]["Name"], "Alice")
         self.assertEqual(standings[0]["Total"], 29)
-        self.assertEqual(standings[0]["WC"], 6)
-        self.assertEqual(standings[0]["Div"], 8)
-        self.assertEqual(standings[0]["Conf"], 8)
-        self.assertEqual(standings[0]["PB"], 1)
-        self.assertEqual(standings[0]["SB"], 6)
+        self.assertEqual(standings[0]["Max Possible"], 29)
+        self.assertEqual(standings[0]["Status"], "🏆 Champion")
 
-        # Bob: 1 WC (1) + 2 Div (4) + 1 Conf (4) + 0 PB + 0 SB = 9
         self.assertEqual(standings[1]["Name"], "Bob")
         self.assertEqual(standings[1]["Total"], 9)
+        self.assertEqual(standings[1]["Max Possible"], 9)
+        self.assertEqual(standings[1]["Status"], "Finished")
+
+    def test_eliminated_teams_and_max_possible_mid_playoffs(self) -> None:
+        pre_sb_results = {
+            "AFC": {"wc": ["NE", "BUF", "HOU"], "div": ["DEN", "NE"], "conf": "NE"},
+            "NFC": {"wc": ["CHI", "SF", "LAR"], "div": ["SEA", "LAR"], "conf": "SEA"},
+            "pro_bowl": "NFC",
+            "super_bowl": None,
+        }
+        eliminated = bracket.get_eliminated_teams(pre_sb_results, SAMPLE_SEEDS)
+        # 12 teams eliminated, only NE and SEA still alive
+        self.assertEqual(len(eliminated), 12)
+        self.assertNotIn("2. New England Patriots", eliminated)
+        self.assertNotIn("1. Seattle Seahawks", eliminated)
+        self.assertIn("1. Denver Broncos", eliminated)
+        self.assertIn("5. Los Angeles Rams", eliminated)
+
+        standings = bracket.score_entries(
+            [self.perfect_entry, self.partial_entry],
+            pre_sb_results,
+            season.SCORING,
+            SAMPLE_SEEDS,
+        )
+        by_name = {r["Name"]: r for r in standings}
+        # Alice has 23 now, SB pending (+6 -> 29)
+        self.assertEqual(by_name["Alice"]["Total"], 23)
+        self.assertEqual(by_name["Alice"]["Max Possible"], 29)
+        self.assertEqual(by_name["Alice"]["Status"], "Leader")
+        # Bob has 9 now, SB pending (+6 -> 15), which is < 23 so Eliminated!
+        self.assertEqual(by_name["Bob"]["Total"], 9)
+        self.assertEqual(by_name["Bob"]["Max Possible"], 15)
+        self.assertEqual(by_name["Bob"]["Status"], "Eliminated")
+
+    def test_evaluate_pick_status_colors(self) -> None:
+        pre_sb_results = {
+            "AFC": {"wc": ["NE", "BUF", "HOU"], "div": ["DEN", "NE"], "conf": "NE"},
+            "NFC": {"wc": ["CHI", "SF", "LAR"], "div": ["SEA", "LAR"], "conf": "SEA"},
+            "pro_bowl": "NFC",
+            "super_bowl": None,
+        }
+        self.assertEqual(
+            bracket.evaluate_pick_status("WC1", "2. New England Patriots", pre_sb_results, SAMPLE_SEEDS),
+            "correct",
+        )
+        self.assertEqual(
+            bracket.evaluate_pick_status("WC2", "3. Jacksonville Jaguars", pre_sb_results, SAMPLE_SEEDS),
+            "wrong",
+        )
+        self.assertEqual(
+            bracket.evaluate_pick_status("SB", "1. Seattle Seahawks", pre_sb_results, SAMPLE_SEEDS),
+            "pending",
+        )
+        self.assertEqual(
+            bracket.evaluate_pick_status("SB", "3. Philadelphia Eagles", pre_sb_results, SAMPLE_SEEDS),
+            "wrong",
+        )
+        self.assertEqual(
+            bracket.evaluate_pick_status("SB", "", pre_sb_results, SAMPLE_SEEDS),
+            "empty",
+        )
 
     def test_simulation_before_super_bowl(self) -> None:
         pre_sb_results = {
@@ -188,8 +257,6 @@ class TestScoringAndSimulation(unittest.TestCase):
             "pro_bowl": "NFC",
             "super_bowl": None,
         }
-        self.assertFalse(bracket.is_season_complete(pre_sb_results, SAMPLE_SEEDS))
-
         sim_pats_win = {**pre_sb_results, "super_bowl": "2. New England Patriots"}
         rows = bracket.score_simulated_entries(
             [self.perfect_entry, self.partial_entry],
@@ -206,6 +273,18 @@ class TestScoringAndSimulation(unittest.TestCase):
         self.assertEqual(by_name["Bob"]["Simulated Total"], 15)
         self.assertEqual(by_name["Bob"]["Gain"], 6)
 
+    def test_pick_popularity(self) -> None:
+        pop = bracket.compute_pick_popularity(
+            [self.perfect_entry, self.partial_entry, self.perfect_entry],
+            ["SB"],
+        )
+        self.assertEqual(pop[0]["Pick"], "1. Seattle Seahawks")
+        self.assertEqual(pop[0]["Count"], 2)
+        self.assertEqual(pop[0]["Pct"], 66.7)
+        self.assertEqual(pop[1]["Pick"], "2. New England Patriots")
+        self.assertEqual(pop[1]["Count"], 1)
+        self.assertEqual(pop[1]["Pct"], 33.3)
+
     def test_unknown_or_unseeded_team_raises(self) -> None:
         with self.assertRaises(ValueError):
             bracket.slug_to_seed_label("KC", SAMPLE_SEEDS)
@@ -213,7 +292,13 @@ class TestScoringAndSimulation(unittest.TestCase):
             bracket.slug_to_seed_label("NOT_A_TEAM", SAMPLE_SEEDS)
 
 
-class TestSubmissionValidationAndRows(unittest.TestCase):
+class TestSubmissionValidationDuplicatesAndRows(unittest.TestCase):
+    def test_find_duplicate_name_case_insensitive(self) -> None:
+        entries = [{"Name": "Erin C"}, {"Name": "Matt"}]
+        self.assertEqual(bracket.find_duplicate_name("  erin c ", entries), "Erin C")
+        self.assertIsNone(bracket.find_duplicate_name("Alex", entries))
+        self.assertIsNone(bracket.find_duplicate_name("   ", entries))
+
     def test_validate_submission_catches_missing_fields(self) -> None:
         errors = bracket.validate_submission("  ", {"WC1": "2. New England Patriots"})
         self.assertIn("Please enter your name.", errors)

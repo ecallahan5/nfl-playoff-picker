@@ -36,6 +36,8 @@ NEW_SHEET_HEADERS = [
     "SB",
 ]
 
+_USE_CURRENT_SEASON: Any = object()
+
 
 @st.cache_resource
 def _get_client() -> gspread.Client:
@@ -48,18 +50,30 @@ def _get_client() -> gspread.Client:
     return gspread.authorize(creds)
 
 
-def _get_worksheet(worksheet_name: str | None = None) -> gspread.Worksheet:
-    """Open the configured season worksheet, creating it with headers if needed."""
+def _resolve_worksheet_name(worksheet_name: Any) -> str | None:
+    if worksheet_name is _USE_CURRENT_SEASON:
+        return season.WORKSHEET_NAME
+    return worksheet_name
+
+
+def _get_worksheet(
+    worksheet_name: Any = _USE_CURRENT_SEASON,
+    *,
+    create_if_missing: bool = True,
+) -> gspread.Worksheet:
+    """Open the requested worksheet tab (or index 0 when None), creating it if missing."""
     client = _get_client()
     spreadsheet = client.open_by_url(config.google_sheet_url)
 
-    target_name = season.WORKSHEET_NAME if worksheet_name is None else worksheet_name
+    target_name = _resolve_worksheet_name(worksheet_name)
     if not target_name:
         return spreadsheet.get_worksheet(0)
 
     try:
         return spreadsheet.worksheet(target_name)
     except gspread.WorksheetNotFound:
+        if not create_if_missing:
+            raise
         worksheet = spreadsheet.add_worksheet(
             title=target_name,
             rows=200,
@@ -76,9 +90,9 @@ def _load_entries_cached(worksheet_name: str | None) -> list[dict[str, Any]]:
     return worksheet.get_all_records()
 
 
-def load_entries(worksheet_name: str | None = None) -> list[dict[str, Any]]:
+def load_entries(worksheet_name: Any = _USE_CURRENT_SEASON) -> list[dict[str, Any]]:
     """Return all submitted entries for the current (or requested) season tab."""
-    target = season.WORKSHEET_NAME if worksheet_name is None else worksheet_name
+    target = _resolve_worksheet_name(worksheet_name)
     return _load_entries_cached(target)
 
 
@@ -90,7 +104,7 @@ def clear_entries_cache() -> None:
 def append_entry(
     name: str,
     picks: dict[str, str],
-    worksheet_name: str | None = None,
+    worksheet_name: Any = _USE_CURRENT_SEASON,
 ) -> None:
     """Append a validated bracket submission to the season worksheet and invalidate cache."""
     worksheet = _get_worksheet(worksheet_name)
