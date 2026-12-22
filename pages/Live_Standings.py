@@ -30,7 +30,7 @@ with refresh_col:
         sheets.clear_entries_cache()
         st.rerun()
 
-entries = sheets.load_entries(active["worksheet_name"])
+entries = sheets.load_season_entries(active)
 if not entries:
     msg = f"No entries have been submitted yet for {year}."
     if year == season.SEASON_YEAR and season.ARCHIVED_SEASONS:
@@ -41,7 +41,8 @@ if not entries:
 
 scored_rows = bracket.score_entries(entries, results, scoring, seeds)
 completed = bracket.count_completed_games(results, seeds)
-complete = bracket.is_season_complete(results, seeds)
+total_games = bracket.total_games(scoring)
+complete = bracket.is_season_complete(results, seeds, scoring)
 
 top_score = scored_rows[0]["Total"]
 leaders = [r["Name"] for r in scored_rows if r["Total"] == top_score]
@@ -55,12 +56,16 @@ alive_count = sum(
 m1, m2, m3, m4 = st.columns(4)
 m1.metric("Entries", len(scored_rows))
 m2.metric("Champion" if complete else "Current Leader", leader_display)
-m3.metric("Games Completed", f"{completed} / {bracket.TOTAL_GAMES}")
+m3.metric("Games Completed", f"{completed} / {total_games}")
 m4.metric("Winners" if complete else "Still Alive", alive_count)
 
 st.divider()
 
 standings_df = pd.DataFrame(scored_rows).set_index("Name")
-display_cols = ["Total", "Max Possible", "Status", "WC", "Div", "Conf", "PB", "SB"]
+display_cols = (
+    ["Total", "Max Possible", "Status", "WC", "Div", "Conf", "PB", "SB"]
+    if scoring.get("pro", 1) > 0
+    else ["Total", "Max Possible", "Status", "WC", "Div", "Conf", "SB"]
+)
 
 st.dataframe(standings_df[display_cols], use_container_width=True)

@@ -238,17 +238,26 @@ def count_completed_games(
     )
 
 
+def total_games(scoring: dict[str, int] | None = None) -> int:
+    """Return the total number of scored games in a season (14 with Pro Bowl, 13 without)."""
+    mult = scoring if scoring is not None else season.SCORING
+    return 14 if mult.get("pro", 1) > 0 else 13
+
+
 def is_season_complete(
     results: dict[str, Any],
     seeds: dict[str, dict[int, str]] | None = None,
+    scoring: dict[str, int] | None = None,
 ) -> bool:
-    """Return True when every playoff game (including Pro Bowl and Super Bowl) has a winner."""
+    """Return True when every scored playoff game has a winner."""
     norm = normalize_results(results, seeds)
+    mult = scoring if scoring is not None else season.SCORING
+    pro_complete = True if mult.get("pro", 1) == 0 else len(norm["pro"]) == 1
     return (
         len(norm["wc"]) == 6
         and len(norm["div"]) == 4
         and len(norm["conf"]) == 2
-        and len(norm["pro"]) == 1
+        and pro_complete
         and len(norm["sb"]) == 1
     )
 
@@ -544,7 +553,7 @@ def score_entries(
     norm = normalize_results(results, seeds)
     eliminated = get_eliminated_teams(results, seeds)
     div_open = _get_undecided_divisional_matchups(results, seeds)
-    complete = is_season_complete(results, seeds)
+    complete = is_season_complete(results, seeds, scoring)
 
     scored: list[dict[str, Any]] = []
     for entry in entries:

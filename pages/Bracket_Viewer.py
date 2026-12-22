@@ -26,7 +26,7 @@ sb_name = active["super_bowl_name"]
 label_suffix = "" if year == season.SEASON_YEAR else " (Archive)"
 st.title(f"{year} Bracket Viewer & Pick Popularity{label_suffix}")
 
-entries = sheets.load_entries(active["worksheet_name"])
+entries = sheets.load_season_entries(active)
 if not entries:
     msg = f"No entries have been submitted yet for {year}."
     if year == season.SEASON_YEAR and season.ARCHIVED_SEASONS:

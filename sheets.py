@@ -1,8 +1,10 @@
-"""Google Sheets data layer with per-season worksheet tabs and Streamlit caching."""
+"""Data layer for Google Sheets (live seasons) and local CSVs (archived seasons)."""
 
 from __future__ import annotations
 
+import csv
 import json
+from pathlib import Path
 from typing import Any
 
 import gspread
@@ -37,6 +39,7 @@ NEW_SHEET_HEADERS = [
 ]
 
 _USE_CURRENT_SEASON: Any = object()
+_REPO_ROOT = Path(__file__).resolve().parent
 
 
 @st.cache_resource
@@ -90,15 +93,34 @@ def _load_entries_cached(worksheet_name: str | None) -> list[dict[str, Any]]:
     return worksheet.get_all_records()
 
 
+@st.cache_data
+def _load_csv_entries_cached(csv_rel_path: str) -> list[dict[str, Any]]:
+    """Load archived bracket entries from a local CSV file in the repository."""
+    path = Path(csv_rel_path)
+    if not path.is_absolute():
+        path = _REPO_ROOT / path
+    with path.open(newline="", encoding="utf-8") as f:
+        return list(csv.DictReader(f))
+
+
 def load_entries(worksheet_name: Any = _USE_CURRENT_SEASON) -> list[dict[str, Any]]:
-    """Return all submitted entries for the current (or requested) season tab."""
+    """Return all submitted entries for the current (or requested) Google Sheet tab."""
     target = _resolve_worksheet_name(worksheet_name)
     return _load_entries_cached(target)
+
+
+def load_season_entries(season_cfg: dict[str, Any]) -> list[dict[str, Any]]:
+    """Load entries for a season config dict (local CSV if archived, else Google Sheets)."""
+    csv_path = season_cfg.get("csv_path")
+    if csv_path:
+        return _load_csv_entries_cached(csv_path)
+    return load_entries(season_cfg.get("worksheet_name"))
 
 
 def clear_entries_cache() -> None:
     """Clear the cached entries so the next read fetches fresh data."""
     _load_entries_cached.clear()
+    _load_csv_entries_cached.clear()
 
 
 def append_entry(

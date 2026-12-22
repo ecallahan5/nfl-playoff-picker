@@ -28,7 +28,7 @@ sb_name = active["super_bowl_name"]
 st.title(f"Let's Play What If! ({year})")
 st.caption("Choose different outcomes for the remaining playoff games to see who will win!")
 
-entries = sheets.load_entries(active["worksheet_name"])
+entries = sheets.load_season_entries(active)
 if not entries:
     msg = f"No entries have been submitted yet for {year}."
     if year == season.SEASON_YEAR and season.ARCHIVED_SEASONS:
@@ -37,7 +37,7 @@ if not entries:
     st.info(msg)
     st.stop()
 
-season_complete = bracket.is_season_complete(results, seeds)
+season_complete = bracket.is_season_complete(results, seeds, scoring)
 
 simulate_from_scratch = False
 if season_complete:
@@ -236,7 +236,7 @@ if conf_locked["AFC"] is None or conf_locked["NFC"] is None:
 locked_pb = base_results.get("pro_bowl")
 sim_pb: str | None = str(locked_pb).strip().upper() if locked_pb else None
 
-if sim_pb not in ("AFC", "NFC"):
+if scoring.get("pro", 1) > 0 and sim_pb not in ("AFC", "NFC"):
     st.divider()
     st.subheader("Pro Bowl Games", divider=True)
     img_aa, _, pb_col, _, img_nn = st.columns(5)
