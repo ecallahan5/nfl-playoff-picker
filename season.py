@@ -26,12 +26,12 @@ CLOSED_MESSAGE: str = (
     "wraps up and final playoff seeding is locked."
 )
 
-# Points awarded per correct pick in each round
+# Points awarded per correct pick in each round (Pro Bowl eliminated starting 2027)
 SCORING: dict[str, int] = {
     "wc": 1,
     "div": 2,
     "conf": 4,
-    "pro": 1,
+    "pro": 0,
     "sb": 6,
 }
 

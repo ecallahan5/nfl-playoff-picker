@@ -169,27 +169,33 @@ with st.expander("Choose Your Conference Champions Third", expanded=True):
             )
 
 # ---------------------------------------------------------------------------
-# 4. Pro Bowl Games Pick
+# 4. Pro Bowl Games Pick (only shown when enabled in season.SCORING)
 # ---------------------------------------------------------------------------
-st.subheader("4. Pro Bowl Games Pick", divider=True)
+include_pro_bowl = bracket.has_pro_bowl(season.SCORING)
+pro_bowl_pick: str | None = None
+next_step = 4
 
-with st.expander("Choose Your Pro Bowl Games Winner", expanded=True):
-    _, col_pb, _ = st.columns([1, 2, 1])
-    with col_pb:
-        st.subheader("Pro Bowl Games")
-        st.image(lookups.PRO_BOWL_LOGO)
-        pro_bowl_pick = st.selectbox(
-            "Pro Bowl Games Winner",
-            ("NFC", "AFC"),
-            index=None,
-            placeholder="Who Wins?",
-            key="entry_pro_bowl",
-        )
+if include_pro_bowl:
+    st.subheader(f"{next_step}. Pro Bowl Games Pick", divider=True)
+    with st.expander("Choose Your Pro Bowl Games Winner", expanded=True):
+        _, col_pb, _ = st.columns([1, 2, 1])
+        with col_pb:
+            st.subheader("Pro Bowl Games")
+            st.image(lookups.PRO_BOWL_LOGO)
+            pro_bowl_pick = st.selectbox(
+                "Pro Bowl Games Winner",
+                ("NFC", "AFC"),
+                index=None,
+                placeholder="Who Wins?",
+                key="entry_pro_bowl",
+            )
+    next_step += 1
 
 # ---------------------------------------------------------------------------
-# 5. Super Bowl Pick
+# Super Bowl Pick
 # ---------------------------------------------------------------------------
-st.subheader(f"5. {season.SUPER_BOWL_NAME} Pick", divider=True)
+st.subheader(f"{next_step}. {season.SUPER_BOWL_NAME} Pick", divider=True)
+next_step += 1
 
 sb_matchup = bracket.get_super_bowl_matchup(afc_champ_pick, nfc_champ_pick)
 super_bowl_pick: str | None = None
@@ -211,9 +217,9 @@ with st.expander(f"Choose Your {season.SUPER_BOWL_NAME} Champion", expanded=True
             )
 
 # ---------------------------------------------------------------------------
-# 6. Review & Submit
+# Review & Submit
 # ---------------------------------------------------------------------------
-st.subheader("6. Submit Your Bracket!", divider=True)
+st.subheader(f"{next_step}. Submit Your Bracket!", divider=True)
 
 picks: dict[str, str | None] = {
     "WC1": afc_wc_picks[0],
@@ -228,11 +234,12 @@ picks: dict[str, str | None] = {
     "D4": nfc_div_picks[1],
     "AFC": afc_champ_pick,
     "NFC": nfc_champ_pick,
-    "PB": pro_bowl_pick,
     "SB": super_bowl_pick,
 }
+if include_pro_bowl:
+    picks["PB"] = pro_bowl_pick
 
-validation_errors = bracket.validate_submission(name, picks)
+validation_errors = bracket.validate_submission(name, picks, season.SCORING)
 
 with st.expander("Check Your Picks and Send Them!", expanded=True):
     if validation_errors:
@@ -263,8 +270,9 @@ with st.expander("Check Your Picks and Send Them!", expanded=True):
             st.write(f"AFC: {picks['AFC']}")
             st.write(f"NFC: {picks['NFC']}")
 
-            st.subheader("Pro Bowl Pick")
-            st.write(picks["PB"])
+            if include_pro_bowl:
+                st.subheader("Pro Bowl Pick")
+                st.write(picks["PB"])
 
         with col_submit:
             st.subheader(f"{season.SUPER_BOWL_NAME} Pick")

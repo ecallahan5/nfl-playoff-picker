@@ -63,12 +63,16 @@ class TestSeasonConfigAndArchive(unittest.TestCase):
         self.assertEqual(s2027["super_bowl_name"], "Super Bowl LXI")
         self.assertEqual(s2027["worksheet_name"], "2027")
         self.assertFalse(s2027["entries_open"])
-        self.assertFalse(bracket.is_season_complete(s2027["results"], s2027["seeds"]))
+        self.assertFalse(bracket.has_pro_bowl(s2027["scoring"]))
+        self.assertEqual(bracket.total_games(s2027["scoring"]), 13)
+        self.assertFalse(bracket.is_season_complete(s2027["results"], s2027["seeds"], s2027["scoring"]))
 
         s2026 = season.get_season(2026)
         self.assertEqual(s2026["super_bowl_name"], "Super Bowl LX")
         self.assertIsNone(s2026["worksheet_name"])
-        self.assertTrue(bracket.is_season_complete(s2026["results"], s2026["seeds"]))
+        self.assertTrue(bracket.has_pro_bowl(s2026["scoring"]))
+        self.assertEqual(bracket.total_games(s2026["scoring"]), 14)
+        self.assertTrue(bracket.is_season_complete(s2026["results"], s2026["seeds"], s2026["scoring"]))
 
 
 class TestBracketReseeding(unittest.TestCase):
@@ -171,13 +175,14 @@ class TestScoringEliminationAndAnalytics(unittest.TestCase):
         }
 
     def test_perfect_score_and_complete_status(self) -> None:
+        scoring_with_pb = {"wc": 1, "div": 2, "conf": 4, "pro": 1, "sb": 6}
         self.assertEqual(
             bracket.count_completed_games(SAMPLE_COMPLETE_RESULTS, SAMPLE_SEEDS), 14
         )
         standings = bracket.score_entries(
             [self.partial_entry, self.perfect_entry],
             SAMPLE_COMPLETE_RESULTS,
-            season.SCORING,
+            scoring_with_pb,
             SAMPLE_SEEDS,
         )
         # Max points: 6*1 + 4*2 + 2*4 + 1*1 + 1*6 = 29
@@ -209,7 +214,7 @@ class TestScoringEliminationAndAnalytics(unittest.TestCase):
         standings = bracket.score_entries(
             [self.perfect_entry, self.partial_entry],
             pre_sb_results,
-            season.SCORING,
+            {"wc": 1, "div": 2, "conf": 4, "pro": 1, "sb": 6},
             SAMPLE_SEEDS,
         )
         by_name = {r["Name"]: r for r in standings}
@@ -262,7 +267,7 @@ class TestScoringEliminationAndAnalytics(unittest.TestCase):
             [self.perfect_entry, self.partial_entry],
             pre_sb_results,
             sim_pats_win,
-            season.SCORING,
+            {"wc": 1, "div": 2, "conf": 4, "pro": 1, "sb": 6},
             SAMPLE_SEEDS,
         )
         by_name = {r["Name"]: r for r in rows}
@@ -300,12 +305,35 @@ class TestSubmissionValidationDuplicatesAndRows(unittest.TestCase):
         self.assertIsNone(bracket.find_duplicate_name("   ", entries))
 
     def test_validate_submission_catches_missing_fields(self) -> None:
-        errors = bracket.validate_submission("  ", {"WC1": "2. New England Patriots"})
-        self.assertIn("Please enter your name.", errors)
-        self.assertEqual(len(errors), 14)
+        # 2027 (no Pro Bowl): 13 picks required + name = 14 fields total; 1 supplied -> 13 errors
+        errors_no_pb = bracket.validate_submission(
+            "  ", {"WC1": "2. New England Patriots"}, season.SCORING
+        )
+        self.assertIn("Please enter your name.", errors_no_pb)
+        self.assertEqual(len(errors_no_pb), 13)
+        self.assertFalse(any("Pro Bowl" in e for e in errors_no_pb))
+
+        # Historical season with Pro Bowl: 14 picks required + name
+        scoring_with_pb = {"wc": 1, "div": 2, "conf": 4, "pro": 1, "sb": 6}
+        errors_with_pb = bracket.validate_submission(
+            "  ", {"WC1": "2. New England Patriots"}, scoring_with_pb
+        )
+        self.assertEqual(len(errors_with_pb), 14)
+
+        # Complete 2027 bracket without PB passes validation
+        complete_2027_picks = {
+            key: f"pick_{key}"
+            for key, _ in bracket.REQUIRED_PICK_FIELDS
+            if key != bracket.PRO_BOWL_COLUMN
+        }
+        self.assertEqual(
+            bracket.validate_submission("Eric", complete_2027_picks, season.SCORING),
+            [],
+        )
 
     def test_build_submission_row_respects_sheet_headers(self) -> None:
         picks = {key: f"pick_{key}" for key, _ in bracket.REQUIRED_PICK_FIELDS}
+        scoring_with_pb = {"wc": 1, "div": 2, "conf": 4, "pro": 1, "sb": 6}
 
         headers_afc_first = [
             "Name", "WC1", "WC2", "WC3", "WC4", "WC5", "WC6",
@@ -316,9 +344,18 @@ class TestSubmissionValidationDuplicatesAndRows(unittest.TestCase):
         self.assertEqual(row[11], "pick_AFC")
         self.assertEqual(row[12], "pick_NFC")
 
-        default_row = bracket.build_submission_row("Erin", picks)
-        self.assertEqual(default_row[11], "pick_NFC")
-        self.assertEqual(default_row[12], "pick_AFC")
+        default_row_with_pb = bracket.build_submission_row(
+            "Erin", picks, scoring=scoring_with_pb
+        )
+        self.assertEqual(len(default_row_with_pb), 15)
+        self.assertEqual(default_row_with_pb[11], "pick_NFC")
+        self.assertEqual(default_row_with_pb[12], "pick_AFC")
+
+        default_row_no_pb = bracket.build_submission_row(
+            "Erin", picks, scoring=season.SCORING
+        )
+        self.assertEqual(len(default_row_no_pb), 14)
+        self.assertNotIn("pick_PB", default_row_no_pb)
 
 
 if __name__ == "__main__":

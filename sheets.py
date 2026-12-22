@@ -59,6 +59,13 @@ def _resolve_worksheet_name(worksheet_name: Any) -> str | None:
     return worksheet_name
 
 
+def _default_sheet_headers() -> list[str]:
+    """Return header columns for newly created season tabs (omitting PB when disabled)."""
+    if bracket.has_pro_bowl(season.SCORING):
+        return list(NEW_SHEET_HEADERS)
+    return [h for h in NEW_SHEET_HEADERS if h != bracket.PRO_BOWL_COLUMN]
+
+
 def _get_worksheet(
     worksheet_name: Any = _USE_CURRENT_SEASON,
     *,
@@ -77,12 +84,13 @@ def _get_worksheet(
     except gspread.WorksheetNotFound:
         if not create_if_missing:
             raise
+        headers = _default_sheet_headers()
         worksheet = spreadsheet.add_worksheet(
             title=target_name,
             rows=200,
-            cols=len(NEW_SHEET_HEADERS),
+            cols=len(headers),
         )
-        worksheet.append_row(NEW_SHEET_HEADERS)
+        worksheet.append_row(headers)
         return worksheet
 
 
@@ -132,9 +140,9 @@ def append_entry(
     worksheet = _get_worksheet(worksheet_name)
     headers = worksheet.row_values(1)
     if not headers:
-        worksheet.append_row(NEW_SHEET_HEADERS)
-        headers = NEW_SHEET_HEADERS
+        headers = _default_sheet_headers()
+        worksheet.append_row(headers)
 
-    row = bracket.build_submission_row(name, picks, headers=headers)
+    row = bracket.build_submission_row(name, picks, headers=headers, scoring=season.SCORING)
     worksheet.append_row(row)
     clear_entries_cache()

@@ -238,10 +238,22 @@ def count_completed_games(
     )
 
 
+def has_pro_bowl(scoring: dict[str, int] | None = None) -> bool:
+    """Return True if the Pro Bowl is included/scored for this season."""
+    mult = scoring if scoring is not None else season.SCORING
+    return mult.get("pro", 1) > 0
+
+
+def pick_columns_for_season(scoring: dict[str, int] | None = None) -> tuple[str, ...]:
+    """Return all active pick column keys for a season (omitting PB when Pro Bowl is disabled)."""
+    if has_pro_bowl(scoring):
+        return ALL_PICK_COLUMNS
+    return (*WC_COLUMNS, *DIV_COLUMNS, *CONF_COLUMNS, SUPER_BOWL_COLUMN)
+
+
 def total_games(scoring: dict[str, int] | None = None) -> int:
     """Return the total number of scored games in a season (14 with Pro Bowl, 13 without)."""
-    mult = scoring if scoring is not None else season.SCORING
-    return 14 if mult.get("pro", 1) > 0 else 13
+    return 14 if has_pro_bowl(scoring) else 13
 
 
 def is_season_complete(
@@ -670,13 +682,17 @@ def find_duplicate_name(
 def validate_submission(
     name: str | None,
     picks: dict[str, str | None],
+    scoring: dict[str, int] | None = None,
 ) -> list[str]:
     """Return a list of missing-field errors for a bracket submission (empty = valid)."""
     errors: list[str] = []
     if not _clean_str(name):
         errors.append("Please enter your name.")
 
+    include_pb = has_pro_bowl(scoring)
     for key, label in REQUIRED_PICK_FIELDS:
+        if key == PRO_BOWL_COLUMN and not include_pb:
+            continue
         if not _clean_str(picks.get(key)):
             errors.append(f"Missing pick: {label}")
 
@@ -687,6 +703,7 @@ def build_submission_row(
     name: str,
     picks: dict[str, str],
     headers: list[str] | None = None,
+    scoring: dict[str, int] | None = None,
 ) -> list[str]:
     """Build an ordered row matching the Google Sheet's header columns."""
     values = {"Name": _clean_str(name)}
@@ -694,5 +711,10 @@ def build_submission_row(
         values[key] = _clean_str(picks.get(key))
 
     cleaned_headers = [_clean_str(h) for h in (headers or []) if _clean_str(h)]
-    target_headers = cleaned_headers if cleaned_headers else list(DEFAULT_SUBMISSION_HEADERS)
+    if cleaned_headers:
+        target_headers = cleaned_headers
+    elif has_pro_bowl(scoring):
+        target_headers = list(DEFAULT_SUBMISSION_HEADERS)
+    else:
+        target_headers = [h for h in DEFAULT_SUBMISSION_HEADERS if h != PRO_BOWL_COLUMN]
     return [values.get(col, "") for col in target_headers]

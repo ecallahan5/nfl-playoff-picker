@@ -35,6 +35,9 @@ if not entries:
     st.info(msg)
     st.stop()
 
+has_pb = bracket.has_pro_bowl(scoring)
+active_pick_columns = bracket.pick_columns_for_season(scoring)
+
 norm_results = bracket.normalize_results(results, seeds)
 eliminated_teams = bracket.get_eliminated_teams(results, seeds)
 scored_rows = bracket.score_entries(entries, results, scoring, seeds)
@@ -88,7 +91,12 @@ with tab_popularity:
                 )
 
     st.subheader("Round-by-Round Consensus", divider=True)
-    c_wc, c_div, c_pb = st.columns([2, 2, 1])
+    if has_pb:
+        c_wc, c_div, c_pb = st.columns([2, 2, 1])
+    else:
+        c_wc, c_div = st.columns(2)
+        c_pb = None
+
     with c_wc:
         st.markdown("**Wild Card Most Picked**")
         wc_pop = bracket.compute_pick_popularity(entries, bracket.WC_COLUMNS)
@@ -105,14 +113,15 @@ with tab_popularity:
                 pd.DataFrame(div_pop).set_index("Pick").rename(columns={"Pct": "% of Pool"}),
                 use_container_width=True,
             )
-    with c_pb:
-        st.markdown("**Pro Bowl Split**")
-        pb_pop = bracket.compute_pick_popularity(entries, [bracket.PRO_BOWL_COLUMN])
-        if pb_pop:
-            st.dataframe(
-                pd.DataFrame(pb_pop).set_index("Pick").rename(columns={"Pct": "% of Pool"}),
-                use_container_width=True,
-            )
+    if c_pb is not None:
+        with c_pb:
+            st.markdown("**Pro Bowl Split**")
+            pb_pop = bracket.compute_pick_popularity(entries, [bracket.PRO_BOWL_COLUMN])
+            if pb_pop:
+                st.dataframe(
+                    pd.DataFrame(pb_pop).set_index("Pick").rename(columns={"Pct": "% of Pool"}),
+                    use_container_width=True,
+                )
 
 # ---------------------------------------------------------------------------
 # Tab 2: All Brackets Matrix (color-coded)
@@ -143,7 +152,7 @@ with tab_matrix:
             "Total": total,
             "Max": max_pts,
         }
-        for col in bracket.ALL_PICK_COLUMNS:
+        for col in active_pick_columns:
             matrix_row[col] = str(entry.get(col, "")).strip()
         matrix_rows.append(matrix_row)
 
@@ -170,7 +179,7 @@ with tab_matrix:
                 styles.append("")
         return styles
 
-    pick_cols = [c for c in bracket.ALL_PICK_COLUMNS if c in matrix_df.columns]
+    pick_cols = [c for c in active_pick_columns if c in matrix_df.columns]
     styled_matrix = matrix_df.style.apply(_style_column, subset=pick_cols)
     st.dataframe(styled_matrix, use_container_width=True, hide_index=True)
 
@@ -232,7 +241,8 @@ with tab_spotlight:
     with mid_col:
         _render_round_picks("Divisional Picks", bracket.DIV_COLUMNS)
         _render_round_picks("Conference Champions", bracket.CONF_COLUMNS)
-        _render_round_picks("Pro Bowl", (bracket.PRO_BOWL_COLUMN,))
+        if has_pb:
+            _render_round_picks("Pro Bowl", (bracket.PRO_BOWL_COLUMN,))
     with right_col:
         _render_round_picks(f"{sb_name} Champion", (bracket.SUPER_BOWL_COLUMN,))
         helmet_url = lookups.get_helmet_url(sb_pick)
