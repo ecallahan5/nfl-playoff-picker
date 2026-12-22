@@ -90,7 +90,11 @@ with tab_career:
         st.info(f"No players have entered at least {min_entries} seasons.")
     else:
         lb_df = pd.DataFrame(filtered_leaderboard).set_index("Player")
-        st.dataframe(lb_df, use_container_width=True)
+        st.dataframe(
+            lb_df,
+            use_container_width=True,
+            column_config={"Best Year": st.column_config.NumberColumn(format="%d")},
+        )
 
         c1, c2 = st.columns(2)
         with c1:
@@ -112,7 +116,9 @@ with tab_career:
 # Tab 2: Champions by Year
 # ---------------------------------------------------------------------------
 with tab_champions:
-    champs_df = pd.DataFrame(champions_by_year).set_index("Year")
+    champs_df = pd.DataFrame(champions_by_year)
+    champs_df["Year"] = champs_df["Year"].astype(str)
+    champs_df = champs_df.set_index("Year")
     st.dataframe(champs_df, use_container_width=True)
 
     st.subheader("Winning Score vs. Pool Average Over Time", divider=True)
@@ -155,7 +161,9 @@ with tab_grid:
         data, selected_player, include_samples=include_samples
     )
     if player_trend:
-        pt_df = pd.DataFrame(player_trend).set_index("Year")
+        pt_df = pd.DataFrame(player_trend)
+        pt_df["Year"] = pt_df["Year"].astype(str)
+        pt_df = pt_df.set_index("Year")
         st.line_chart(pt_df)
 
     st.subheader(f"Complete {min(years)}–{max(years)} Score Matrix", divider=True)
