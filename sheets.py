@@ -1,4 +1,4 @@
-"""Google Sheets data layer with Streamlit caching."""
+"""Google Sheets data layer with per-season worksheet tabs and Streamlit caching."""
 
 from __future__ import annotations
 
@@ -11,10 +11,29 @@ from google.oauth2 import service_account
 
 import bracket
 import config
+import season
 
 SCOPES = [
     "https://spreadsheets.google.com/feeds",
     "https://www.googleapis.com/auth/drive",
+]
+
+NEW_SHEET_HEADERS = [
+    "Name",
+    "WC1",
+    "WC2",
+    "WC3",
+    "WC4",
+    "WC5",
+    "WC6",
+    "D1",
+    "D2",
+    "D3",
+    "D4",
+    "AFC",
+    "NFC",
+    "PB",
+    "SB",
 ]
 
 
@@ -29,28 +48,57 @@ def _get_client() -> gspread.Client:
     return gspread.authorize(creds)
 
 
-def _get_worksheet() -> gspread.Worksheet:
-    """Open the configured Google Sheet's primary worksheet."""
+def _get_worksheet(worksheet_name: str | None = None) -> gspread.Worksheet:
+    """Open the configured season worksheet, creating it with headers if needed."""
     client = _get_client()
-    return client.open_by_url(config.google_sheet_url).get_worksheet(0)
+    spreadsheet = client.open_by_url(config.google_sheet_url)
+
+    target_name = season.WORKSHEET_NAME if worksheet_name is None else worksheet_name
+    if not target_name:
+        return spreadsheet.get_worksheet(0)
+
+    try:
+        return spreadsheet.worksheet(target_name)
+    except gspread.WorksheetNotFound:
+        worksheet = spreadsheet.add_worksheet(
+            title=target_name,
+            rows=200,
+            cols=len(NEW_SHEET_HEADERS),
+        )
+        worksheet.append_row(NEW_SHEET_HEADERS)
+        return worksheet
 
 
 @st.cache_data(ttl=60, show_spinner="Loading entries from Google Sheets...")
-def load_entries() -> list[dict[str, Any]]:
-    """Fetch all submitted bracket entries from the Google Sheet."""
-    worksheet = _get_worksheet()
+def _load_entries_cached(worksheet_name: str | None) -> list[dict[str, Any]]:
+    """Fetch all submitted bracket entries from the specified worksheet tab."""
+    worksheet = _get_worksheet(worksheet_name)
     return worksheet.get_all_records()
+
+
+def load_entries(worksheet_name: str | None = None) -> list[dict[str, Any]]:
+    """Return all submitted entries for the current (or requested) season tab."""
+    target = season.WORKSHEET_NAME if worksheet_name is None else worksheet_name
+    return _load_entries_cached(target)
 
 
 def clear_entries_cache() -> None:
     """Clear the cached entries so the next read fetches fresh data."""
-    load_entries.clear()
+    _load_entries_cached.clear()
 
 
-def append_entry(name: str, picks: dict[str, str]) -> None:
-    """Append a validated bracket submission to the Google Sheet and invalidate cache."""
-    worksheet = _get_worksheet()
+def append_entry(
+    name: str,
+    picks: dict[str, str],
+    worksheet_name: str | None = None,
+) -> None:
+    """Append a validated bracket submission to the season worksheet and invalidate cache."""
+    worksheet = _get_worksheet(worksheet_name)
     headers = worksheet.row_values(1)
+    if not headers:
+        worksheet.append_row(NEW_SHEET_HEADERS)
+        headers = NEW_SHEET_HEADERS
+
     row = bracket.build_submission_row(name, picks, headers=headers)
     worksheet.append_row(row)
     clear_entries_cache()

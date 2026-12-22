@@ -8,6 +8,18 @@ import bracket
 import lookups
 import season
 
+SAMPLE_SEEDS = {
+    "AFC": {1: "DEN", 2: "NE", 3: "JAX", 4: "PIT", 5: "HOU", 6: "BUF", 7: "LAC"},
+    "NFC": {1: "SEA", 2: "CHI", 3: "PHI", 4: "CAR", 5: "LAR", 6: "SF", 7: "GB"},
+}
+
+SAMPLE_COMPLETE_RESULTS = {
+    "AFC": {"wc": ["NE", "BUF", "HOU"], "div": ["DEN", "NE"], "conf": "NE"},
+    "NFC": {"wc": ["CHI", "SF", "LAR"], "div": ["SEA", "LAR"], "conf": "SEA"},
+    "pro_bowl": "NFC",
+    "super_bowl": "SEA",
+}
+
 
 class TestLookups(unittest.TestCase):
     def test_all_32_teams_present_with_valid_helmets(self) -> None:
@@ -27,9 +39,31 @@ class TestLookups(unittest.TestCase):
         self.assertEqual(lookups.get_helmet_url(label), lookups.get_helmet_url("SEA"))
 
 
+class TestCurrentSeasonConfig(unittest.TestCase):
+    def test_seeds_are_complete_unique_and_match_conferences(self) -> None:
+        for conf in ("AFC", "NFC"):
+            self.assertEqual(set(season.SEEDS[conf].keys()), {1, 2, 3, 4, 5, 6, 7})
+            slugs = list(season.SEEDS[conf].values())
+            self.assertEqual(len(slugs), len(set(slugs)), f"Duplicate seeds in {conf}")
+            for slug in slugs:
+                team = lookups.get_team(slug)
+                self.assertEqual(team["conf"], conf, f"{slug} is not in {conf}")
+
+    def test_current_results_normalize_cleanly(self) -> None:
+        normalized = bracket.normalize_results(season.RESULTS, season.SEEDS)
+        self.assertEqual(set(normalized.keys()), {"wc", "div", "conf", "pro", "sb"})
+
+    def test_2027_season_metadata(self) -> None:
+        self.assertEqual(season.SEASON_YEAR, 2027)
+        self.assertEqual(season.SUPER_BOWL_NAME, "Super Bowl LXI")
+        self.assertEqual(season.WORKSHEET_NAME, "2027")
+        self.assertFalse(season.ENTRIES_OPEN)
+        self.assertFalse(bracket.is_season_complete(season.RESULTS))
+
+
 class TestBracketReseeding(unittest.TestCase):
     def test_wild_card_matchups(self) -> None:
-        afc_wc = bracket.get_wild_card_matchups("AFC")
+        afc_wc = bracket.get_wild_card_matchups("AFC", SAMPLE_SEEDS)
         self.assertEqual(
             afc_wc,
             [
@@ -40,10 +74,10 @@ class TestBracketReseeding(unittest.TestCase):
         )
 
     def test_divisional_reseeding_top_seed_hosts_lowest_remaining(self) -> None:
-        # 2026 AFC WC winners: 2. NE, 6. BUF, 5. HOU -> 1. DEN hosts 6. BUF; 2. NE hosts 5. HOU
         div = bracket.get_divisional_matchups(
             "AFC",
             ["2. New England Patriots", "6. Buffalo Bills", "5. Houston Texans"],
+            SAMPLE_SEEDS,
         )
         self.assertEqual(
             div,
@@ -54,10 +88,10 @@ class TestBracketReseeding(unittest.TestCase):
         )
 
     def test_divisional_reseeding_with_7_seed_upset(self) -> None:
-        # If 7, 3, 4 win -> 1 hosts 7; 3 hosts 4
         div = bracket.get_divisional_matchups(
             "NFC",
             ["7. Green Bay Packers", "3. Philadelphia Eagles", "4. Carolina Panthers"],
+            SAMPLE_SEEDS,
         )
         self.assertEqual(
             div,
@@ -69,7 +103,11 @@ class TestBracketReseeding(unittest.TestCase):
 
     def test_divisional_incomplete_returns_none(self) -> None:
         self.assertIsNone(
-            bracket.get_divisional_matchups("AFC", ["2. New England Patriots", None, "5. Houston Texans"])
+            bracket.get_divisional_matchups(
+                "AFC",
+                ["2. New England Patriots", None, "5. Houston Texans"],
+                SAMPLE_SEEDS,
+            )
         )
 
     def test_conference_and_super_bowl_matchups(self) -> None:
@@ -122,12 +160,13 @@ class TestScoringAndSimulation(unittest.TestCase):
             "SB": "2. New England Patriots",
         }
 
-    def test_perfect_score_2026_results(self) -> None:
-        self.assertTrue(bracket.is_season_complete(season.RESULTS))
+    def test_perfect_score_complete_results(self) -> None:
+        self.assertTrue(bracket.is_season_complete(SAMPLE_COMPLETE_RESULTS, SAMPLE_SEEDS))
         standings = bracket.score_entries(
             [self.partial_entry, self.perfect_entry],
-            season.RESULTS,
+            SAMPLE_COMPLETE_RESULTS,
             season.SCORING,
+            SAMPLE_SEEDS,
         )
         # Max points: 6*1 + 4*2 + 2*4 + 1*1 + 1*6 = 29
         self.assertEqual(standings[0]["Name"], "Alice")
@@ -149,14 +188,15 @@ class TestScoringAndSimulation(unittest.TestCase):
             "pro_bowl": "NFC",
             "super_bowl": None,
         }
-        self.assertFalse(bracket.is_season_complete(pre_sb_results))
+        self.assertFalse(bracket.is_season_complete(pre_sb_results, SAMPLE_SEEDS))
 
-        # Simulate Patriots winning Super Bowl LX -> Bob gains 6, Alice gains 0
         sim_pats_win = {**pre_sb_results, "super_bowl": "2. New England Patriots"}
         rows = bracket.score_simulated_entries(
             [self.perfect_entry, self.partial_entry],
             pre_sb_results,
             sim_pats_win,
+            season.SCORING,
+            SAMPLE_SEEDS,
         )
         by_name = {r["Name"]: r for r in rows}
         self.assertEqual(by_name["Alice"]["Current Total"], 23)
@@ -168,21 +208,20 @@ class TestScoringAndSimulation(unittest.TestCase):
 
     def test_unknown_or_unseeded_team_raises(self) -> None:
         with self.assertRaises(ValueError):
-            bracket.slug_to_seed_label("KC")  # not seeded in 2026
+            bracket.slug_to_seed_label("KC", SAMPLE_SEEDS)
         with self.assertRaises(ValueError):
-            bracket.slug_to_seed_label("NOT_A_TEAM")
+            bracket.slug_to_seed_label("NOT_A_TEAM", SAMPLE_SEEDS)
 
 
 class TestSubmissionValidationAndRows(unittest.TestCase):
     def test_validate_submission_catches_missing_fields(self) -> None:
         errors = bracket.validate_submission("  ", {"WC1": "2. New England Patriots"})
         self.assertIn("Please enter your name.", errors)
-        self.assertEqual(len(errors), 14)  # missing name + 13 missing picks
+        self.assertEqual(len(errors), 14)
 
     def test_build_submission_row_respects_sheet_headers(self) -> None:
         picks = {key: f"pick_{key}" for key, _ in bracket.REQUIRED_PICK_FIELDS}
 
-        # Sheet with AFC before NFC
         headers_afc_first = [
             "Name", "WC1", "WC2", "WC3", "WC4", "WC5", "WC6",
             "D1", "D2", "D3", "D4", "AFC", "NFC", "PB", "SB",
@@ -192,7 +231,6 @@ class TestSubmissionValidationAndRows(unittest.TestCase):
         self.assertEqual(row[11], "pick_AFC")
         self.assertEqual(row[12], "pick_NFC")
 
-        # Fallback preserves historical NFC-before-AFC order
         default_row = bracket.build_submission_row("Erin", picks)
         self.assertEqual(default_row[11], "pick_NFC")
         self.assertEqual(default_row[12], "pick_AFC")

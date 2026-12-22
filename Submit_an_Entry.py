@@ -18,8 +18,13 @@ st.title(f"{season.SEASON_YEAR} Playoff Picker")
 st.divider()
 
 if not season.ENTRIES_OPEN:
+    closed_msg = getattr(
+        season,
+        "CLOSED_MESSAGE",
+        "Entries are closed. Good luck!",
+    )
     st.info(
-        "Entries are closed. Good luck! "
+        f"{closed_msg} "
         "Use the sidebar to check **Live Standings** or try the **Scenario Simulator**."
     )
     st.stop()
@@ -183,7 +188,7 @@ with st.expander(f"Choose Your {season.SUPER_BOWL_NAME} Champion", expanded=True
     _, col_sb, _ = st.columns([1, 2, 1])
     with col_sb:
         st.subheader(season.SUPER_BOWL_NAME)
-        st.image(lookups.SUPER_BOWL_LOGO)
+        st.image(season.SUPER_BOWL_LOGO)
         if sb_matchup is None:
             st.caption("Choose both Conference Champions first.")
         else:

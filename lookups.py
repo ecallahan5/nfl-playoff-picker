@@ -5,7 +5,7 @@ from __future__ import annotations
 AFC_LOGO = "https://content.sportslogos.net/logos/7/1010/full/4cgcwgzbffxlpcbuj94601x5c.gif"
 NFC_LOGO = "https://content.sportslogos.net/logos/7/1012/full/rkqnfgtgwky3sf8viwrmze8me.gif"
 PRO_BOWL_LOGO = "https://static.www.nfl.com/image/private/t_q-best/league/rxd0qrygbde1lyvyg4hs"
-SUPER_BOWL_LOGO = "https://pbs.twimg.com/media/Gib0Wz0XEAAow6H?format=jpg&name=large"
+SUPER_BOWL_LOGO = "https://upload.wikimedia.org/wikipedia/en/e/ed/Super_Bowl_LXI_Logo.svg"
 
 # Lowercase aliases kept for backwards compatibility
 afc_logo = AFC_LOGO
