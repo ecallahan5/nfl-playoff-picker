@@ -1,300 +1,268 @@
+"""Main Streamlit page for submitting NFL playoff bracket entries."""
 
-import numpy as np
-import pandas as pd
+from __future__ import annotations
+
 import streamlit as st
+
+import bracket
 import lookups
-import json
-import config
-from google.oauth2 import service_account
-import gspread
-from oauth2client.service_account import ServiceAccountCredentials
+import season
+import sheets
 
-st.set_page_config(layout="wide")
+st.set_page_config(
+    page_title=f"{season.SEASON_YEAR} Playoff Picker",
+    layout="wide",
+)
 
-df_teams = pd.DataFrame(lookups.team_list)
-
-# # Input Data Model
-
-nfc1 = df_teams.loc[(df_teams["conf"] == 'NFC') & (df_teams["seed"] == "1")]["slug"].values[0]
-nfc2 = df_teams.loc[(df_teams["conf"] == 'NFC') & (df_teams["seed"] == "2")]["slug"].values[0]
-nfc3 = df_teams.loc[(df_teams["conf"] == 'NFC') & (df_teams["seed"] == "3")]["slug"].values[0]
-nfc4 = df_teams.loc[(df_teams["conf"] == 'NFC') & (df_teams["seed"] == "4")]["slug"].values[0]
-nfc5 = df_teams.loc[(df_teams["conf"] == 'NFC') & (df_teams["seed"] == "5")]["slug"].values[0]
-nfc6 = df_teams.loc[(df_teams["conf"] == 'NFC') & (df_teams["seed"] == "6")]["slug"].values[0]
-nfc7 = df_teams.loc[(df_teams["conf"] == 'NFC') & (df_teams["seed"] == "7")]["slug"].values[0]
-afc1 = df_teams.loc[(df_teams["conf"] == 'AFC') & (df_teams["seed"] == "1")]["slug"].values[0]
-afc2 = df_teams.loc[(df_teams["conf"] == 'AFC') & (df_teams["seed"] == "2")]["slug"].values[0]
-afc3 = df_teams.loc[(df_teams["conf"] == 'AFC') & (df_teams["seed"] == "3")]["slug"].values[0]
-afc4 = df_teams.loc[(df_teams["conf"] == 'AFC') & (df_teams["seed"] == "4")]["slug"].values[0]
-afc5 = df_teams.loc[(df_teams["conf"] == 'AFC') & (df_teams["seed"] == "5")]["slug"].values[0]
-afc6 = df_teams.loc[(df_teams["conf"] == 'AFC') & (df_teams["seed"] == "6")]["slug"].values[0]
-afc7 = df_teams.loc[(df_teams["conf"] == 'AFC') & (df_teams["seed"] == "7")]["slug"].values[0]
-nfcp = "NFC"
-afcp = "AFC"
-
-
-# Function for the beginning
-st.title("2026 Playoff Picker")
-
+st.title(f"{season.SEASON_YEAR} Playoff Picker")
 st.divider()
-st.write("Entries are closed. Good luck!")
-# st.header("What is your name?", divider=True)
-# name = st.text_input("Name")
 
-# st.subheader('1. Wild Card Picks', divider=True)
+if not season.ENTRIES_OPEN:
+    st.info(
+        "Entries are closed. Good luck! "
+        "Use the sidebar to check **Live Standings** or try the **Scenario Simulator**."
+    )
+    st.stop()
 
-# with st.expander("Choose Your Wild Card Winners First"):
-#     buffer1, col_wca, buffer2, col_wcn, buffer3= st.columns(5)
+st.header("What is your name?", divider=True)
+name = st.text_input("Name", placeholder="Enter your name")
 
-#     with col_wca:
-#         with st.form(key='wca'):
-#             st.subheader("AFC Wild Card Games")
-#             st.image(lookups.afc_logo)
+# ---------------------------------------------------------------------------
+# 1. Wild Card Picks
+# ---------------------------------------------------------------------------
+st.subheader("1. Wild Card Picks", divider=True)
 
-#             afc_wc1_select = st.selectbox(
-#                 "AFC Wild Card 1",
-#                 (str(df_teams.loc[df_teams["slug"] == afc7]["seed"].values[0])+". "+str(df_teams.loc[df_teams["slug"] == afc7]["name"].values[0]), 
-#                 str(df_teams.loc[df_teams["slug"] == afc2]["seed"].values[0])+". "+str(df_teams.loc[df_teams["slug"] == afc2]["name"].values[0])),
-#                 index= None, placeholder="Who Wins?")
+afc_wc_picks: list[str | None] = []
+nfc_wc_picks: list[str | None] = []
 
-#             afc_wc2_select = st.selectbox(
-#                 "AFC Wild Card 2",
-#                 (
-#                 str(df_teams.loc[df_teams["slug"] == afc6]["seed"].values[0])+". "+str(df_teams.loc[df_teams["slug"] == afc6]["name"].values[0]), 
-#                 str(df_teams.loc[df_teams["slug"] == afc3]["seed"].values[0])+". "+str(df_teams.loc[df_teams["slug"] == afc3]["name"].values[0])),
-#                 index= None, placeholder="Who Wins?")
+with st.expander("Choose Your Wild Card Winners First", expanded=True):
+    _, col_wca, _, col_wcn, _ = st.columns([0.5, 2, 0.5, 2, 0.5])
 
-#             afc_wc3_select = st.selectbox(
-#                 "AFC Wild Card 3",
-#                 (
-#                 str(df_teams.loc[df_teams["slug"] == afc5]["seed"].values[0])+". "+str(df_teams.loc[df_teams["slug"] == afc5]["name"].values[0]), 
-#                 str(df_teams.loc[df_teams["slug"] == afc4]["seed"].values[0])+". "+str(df_teams.loc[df_teams["slug"] == afc4]["name"].values[0])),
-#                 index= None, placeholder="Who Wins?")
+    with col_wca:
+        st.subheader("AFC Wild Card Games")
+        st.image(lookups.AFC_LOGO)
+        for idx, matchup in enumerate(bracket.get_wild_card_matchups("AFC"), start=1):
+            pick = st.selectbox(
+                f"AFC Wild Card {idx}",
+                matchup,
+                index=None,
+                placeholder="Who Wins?",
+                key=f"entry_afc_wc_{idx}",
+            )
+            afc_wc_picks.append(pick)
 
-#             submitButton = st.form_submit_button(label = 'Select AFC Wild Card Picks')
-#             if submitButton:
-#                 st.toast('Your AFC Wild Card Picks have been recorded!', icon = '✅')
+    with col_wcn:
+        st.subheader("NFC Wild Card Games")
+        st.image(lookups.NFC_LOGO)
+        for idx, matchup in enumerate(bracket.get_wild_card_matchups("NFC"), start=1):
+            pick = st.selectbox(
+                f"NFC Wild Card {idx}",
+                matchup,
+                index=None,
+                placeholder="Who Wins?",
+                key=f"entry_nfc_wc_{idx}",
+            )
+            nfc_wc_picks.append(pick)
 
-#     with col_wcn:
-#         with st.form(key='wcn'):
-#             st.subheader("NFC Wild Card Games")
-#             st.image(lookups.nfc_logo)
+# ---------------------------------------------------------------------------
+# 2. Divisional Round Picks
+# ---------------------------------------------------------------------------
+st.subheader("2. Divisional Round Picks", divider=True)
 
-#             nfc_wc1_select = st.selectbox(
-#                 "NFC Wild Card 1",
-#                 (
-#                 str(df_teams.loc[df_teams["slug"] == nfc7]["seed"].values[0])+". "+str(df_teams.loc[df_teams["slug"] == nfc7]["name"].values[0]), 
-#                 str(df_teams.loc[df_teams["slug"] == nfc2]["seed"].values[0])+". "+str(df_teams.loc[df_teams["slug"] == nfc2]["name"].values[0])),
-#                 index= None, placeholder="Who Wins?")
+afc_div_picks: list[str | None] = [None, None]
+nfc_div_picks: list[str | None] = [None, None]
 
-#             nfc_wc2_select = st.selectbox(
-#                 "NFC Wild Card 2",
-#                 (
-#                 str(df_teams.loc[df_teams["slug"] == nfc6]["seed"].values[0])+". "+str(df_teams.loc[df_teams["slug"] == nfc6]["name"].values[0]), 
-#                 str(df_teams.loc[df_teams["slug"] == nfc3]["seed"].values[0])+". "+str(df_teams.loc[df_teams["slug"] == nfc3]["name"].values[0])),
-#                 index= None, placeholder="Who Wins?")
+afc_div_matchups = bracket.get_divisional_matchups("AFC", afc_wc_picks)
+nfc_div_matchups = bracket.get_divisional_matchups("NFC", nfc_wc_picks)
 
-#             nfc_wc3_select = st.selectbox(
-#                 "NFC Wild Card 3",
-#                 (
-#                 str(df_teams.loc[df_teams["slug"] == nfc5]["seed"].values[0])+". "+str(df_teams.loc[df_teams["slug"] == nfc5]["name"].values[0]), 
-#                 str(df_teams.loc[df_teams["slug"] == nfc4]["seed"].values[0])+". "+str(df_teams.loc[df_teams["slug"] == nfc4]["name"].values[0])),
-#                 index= None, placeholder="Who Wins?")
+with st.expander("Choose Your Divisional Round Winners Second", expanded=True):
+    _, col_diva, _, col_divn, _ = st.columns([0.5, 2, 0.5, 2, 0.5])
 
-#             submitButton = st.form_submit_button(label = 'Select NFC Wild Card Picks')
-#             if submitButton:
-#                 st.toast('Your NFC Wild Card Picks have been recorded!', icon = '✅')
+    with col_diva:
+        st.subheader("AFC Divisional Games")
+        st.image(lookups.AFC_LOGO)
+        if afc_div_matchups is None:
+            st.caption("Choose all 3 AFC Wild Card winners first.")
+        else:
+            afc_div_picks = [
+                st.selectbox(
+                    f"AFC Divisional {idx}",
+                    matchup,
+                    index=None,
+                    placeholder="Who Wins?",
+                    key=f"entry_afc_div_{idx}",
+                )
+                for idx, matchup in enumerate(afc_div_matchups, start=1)
+            ]
 
-# st.subheader('2. Divisional Round Picks', divider=True)
+    with col_divn:
+        st.subheader("NFC Divisional Games")
+        st.image(lookups.NFC_LOGO)
+        if nfc_div_matchups is None:
+            st.caption("Choose all 3 NFC Wild Card winners first.")
+        else:
+            nfc_div_picks = [
+                st.selectbox(
+                    f"NFC Divisional {idx}",
+                    matchup,
+                    index=None,
+                    placeholder="Who Wins?",
+                    key=f"entry_nfc_div_{idx}",
+                )
+                for idx, matchup in enumerate(nfc_div_matchups, start=1)
+            ]
 
-# with st.expander("Choose Your Divisional Round Winners Second"):
-#     buffer4, col_diva, buffer5, col_divn, buffer6= st.columns(5)
+# ---------------------------------------------------------------------------
+# 3. Conference Championship Picks
+# ---------------------------------------------------------------------------
+st.subheader("3. Conference Championship Picks", divider=True)
 
-#     try:
-#         nfc_div_teams = [nfc_wc1_select, nfc_wc2_select, nfc_wc3_select, \
-#             str(df_teams.loc[df_teams["slug"] == nfc1]["seed"].values[0])+". "+str(df_teams.loc[df_teams["slug"] == nfc1]["name"].values[0])]
-#         nfc_div_teams.sort()
+afc_conf_matchup = bracket.get_conference_matchup(afc_div_picks)
+nfc_conf_matchup = bracket.get_conference_matchup(nfc_div_picks)
+afc_champ_pick: str | None = None
+nfc_champ_pick: str | None = None
 
-#         afc_div_teams = [afc_wc1_select, afc_wc2_select, afc_wc3_select, \
-#             str(df_teams.loc[df_teams["slug"] == afc1]["seed"].values[0])+". "+str(df_teams.loc[df_teams["slug"] == afc1]["name"].values[0])]
-#         afc_div_teams.sort()
+with st.expander("Choose Your Conference Champions Third", expanded=True):
+    _, col_confa, _, col_confn, _ = st.columns([0.5, 2, 0.5, 2, 0.5])
 
-#         with col_diva:
-#             with st.form(key='diva'):
-#                 st.subheader("AFC Divisional Games")
-#                 st.image(lookups.afc_logo)
+    with col_confa:
+        st.subheader("AFC Championship Game")
+        st.image(lookups.AFC_LOGO)
+        if afc_conf_matchup is None:
+            st.caption("Choose both AFC Divisional winners first.")
+        else:
+            afc_champ_pick = st.selectbox(
+                "AFC Champion",
+                afc_conf_matchup,
+                index=None,
+                placeholder="Who Wins?",
+                key="entry_afc_champ",
+            )
 
-#                 afc_div1_select = st.selectbox(
-#                     "AFC Divisional 1",
-#                     (afc_div_teams[3], afc_div_teams[0]), index= None, placeholder="Who Wins?")
+    with col_confn:
+        st.subheader("NFC Championship Game")
+        st.image(lookups.NFC_LOGO)
+        if nfc_conf_matchup is None:
+            st.caption("Choose both NFC Divisional winners first.")
+        else:
+            nfc_champ_pick = st.selectbox(
+                "NFC Champion",
+                nfc_conf_matchup,
+                index=None,
+                placeholder="Who Wins?",
+                key="entry_nfc_champ",
+            )
 
-#                 afc_div2_select = st.selectbox(
-#                     "AFC Divisional 2",
-#                     (afc_div_teams[2], afc_div_teams[1]), index= None, placeholder="Who Wins?")
+# ---------------------------------------------------------------------------
+# 4. Pro Bowl Games Pick
+# ---------------------------------------------------------------------------
+st.subheader("4. Pro Bowl Games Pick", divider=True)
 
-#                 submitButton = st.form_submit_button(label = 'Select AFC Divisional Picks')
-#                 if submitButton:
-#                     st.toast('Your AFC Divisional Round Picks have been recorded!', icon = '✅')
+with st.expander("Choose Your Pro Bowl Games Winner", expanded=True):
+    _, col_pb, _ = st.columns([1, 2, 1])
+    with col_pb:
+        st.subheader("Pro Bowl Games")
+        st.image(lookups.PRO_BOWL_LOGO)
+        pro_bowl_pick = st.selectbox(
+            "Pro Bowl Games Winner",
+            ("NFC", "AFC"),
+            index=None,
+            placeholder="Who Wins?",
+            key="entry_pro_bowl",
+        )
 
-#         with col_divn:
-#             with st.form(key='divn'):
-#                 st.subheader("NFC Divisional Games")
-#                 st.image(lookups.nfc_logo)
+# ---------------------------------------------------------------------------
+# 5. Super Bowl Pick
+# ---------------------------------------------------------------------------
+st.subheader(f"5. {season.SUPER_BOWL_NAME} Pick", divider=True)
 
-#                 nfc_div1_select = st.selectbox(
-#                     "NFC Divisional 1",
-#                     (nfc_div_teams[3], nfc_div_teams[0]),index= None, placeholder="Who Wins?")
+sb_matchup = bracket.get_super_bowl_matchup(afc_champ_pick, nfc_champ_pick)
+super_bowl_pick: str | None = None
 
-#                 nfc_div2_select = st.selectbox(
-#                     "NFC Divisional 2",
-#                     ('Who Wins?', nfc_div_teams[2], nfc_div_teams[1]))
+with st.expander(f"Choose Your {season.SUPER_BOWL_NAME} Champion", expanded=True):
+    _, col_sb, _ = st.columns([1, 2, 1])
+    with col_sb:
+        st.subheader(season.SUPER_BOWL_NAME)
+        st.image(lookups.SUPER_BOWL_LOGO)
+        if sb_matchup is None:
+            st.caption("Choose both Conference Champions first.")
+        else:
+            super_bowl_pick = st.selectbox(
+                f"{season.SUPER_BOWL_NAME} Winner",
+                (sb_matchup[1], sb_matchup[0]),
+                index=None,
+                placeholder="Who Wins?",
+                key="entry_super_bowl",
+            )
 
-#                 submitButton = st.form_submit_button(label = 'Select NFC Divisional Picks')
-#                 if submitButton:
-#                     st.toast('Your NFC Divisional Round Picks have been recorded!', icon = '✅')
+# ---------------------------------------------------------------------------
+# 6. Review & Submit
+# ---------------------------------------------------------------------------
+st.subheader("6. Submit Your Bracket!", divider=True)
 
-#     except:
-#         st.write("Choose your Wild Card Winners first!")
+picks: dict[str, str | None] = {
+    "WC1": afc_wc_picks[0],
+    "WC2": afc_wc_picks[1],
+    "WC3": afc_wc_picks[2],
+    "WC4": nfc_wc_picks[0],
+    "WC5": nfc_wc_picks[1],
+    "WC6": nfc_wc_picks[2],
+    "D1": afc_div_picks[0],
+    "D2": afc_div_picks[1],
+    "D3": nfc_div_picks[0],
+    "D4": nfc_div_picks[1],
+    "AFC": afc_champ_pick,
+    "NFC": nfc_champ_pick,
+    "PB": pro_bowl_pick,
+    "SB": super_bowl_pick,
+}
 
-# st.subheader('3. Conference Championship Picks', divider=True)
-# with st.expander("Choose Your Conference Champions Third"):
-#     buffer7, col_confa, buffer8, col_confn, buffer9= st.columns(5)
-#     try:
-#         nfc_conf_teams = [nfc_div1_select, nfc_div2_select]
-#         nfc_conf_teams.sort()
+validation_errors = bracket.validate_submission(name, picks)
 
-#         afc_conf_teams = [afc_div1_select, afc_div2_select]
-#         afc_conf_teams.sort()
+with st.expander("Check Your Picks and Send Them!", expanded=True):
+    if validation_errors:
+        st.warning("Finish your picks before submitting:")
+        for err in validation_errors:
+            st.write(f"- {err}")
+    else:
+        col_picks, col_submit = st.columns(2)
 
-#         with col_confa:
-#             with st.form(key='confa'):
-#                 st.subheader("AFC Championship Game")
-#                 st.image(lookups.afc_logo)
+        with col_picks:
+            st.subheader("AFC Wild Card Picks")
+            for key in ("WC1", "WC2", "WC3"):
+                st.write(picks[key])
 
-#                 afc_champ_select = st.selectbox(
-#                     "AFC Champion",
-#                     (afc_conf_teams[1], afc_conf_teams[0]), index= None, placeholder="Who Wins?")
+            st.subheader("NFC Wild Card Picks")
+            for key in ("WC4", "WC5", "WC6"):
+                st.write(picks[key])
 
-#                 submitButton = st.form_submit_button(label = 'Select AFC Champion')
-#                 if submitButton:
-#                     st.toast('Your AFC Champion has been recorded!', icon = '✅')
+            st.subheader("AFC Divisional Round Picks")
+            for key in ("D1", "D2"):
+                st.write(picks[key])
 
-#         with col_confn:
-#             with st.form(key='confn'):
-#                 st.subheader("NFC Championship Game")
-#                 st.image(lookups.nfc_logo)
+            st.subheader("NFC Divisional Round Picks")
+            for key in ("D3", "D4"):
+                st.write(picks[key])
 
-#                 nfc_champ_select = st.selectbox(
-#                     "NFC Champion",
-#                     (nfc_conf_teams[1], nfc_conf_teams[0]), index= None, placeholder="Who Wins?")
+            st.subheader("Conference Champion Picks")
+            st.write(f"AFC: {picks['AFC']}")
+            st.write(f"NFC: {picks['NFC']}")
 
-#                 submitButton = st.form_submit_button(label = 'Select NFC Champion')
-#                 if submitButton:
-#                     st.toast('Your NFC Champion has been recorded!', icon = '✅')
-#     except:
-#         st.write('Choose the Divisional winners first!')
+            st.subheader("Pro Bowl Pick")
+            st.write(picks["PB"])
 
-# st.subheader('4. Pro Bowl Games Pick', divider=True)
-# with st.expander("Choose Your Pro Bowl Games Winner"):
-#     buffer10, col_pb, buffer11= st.columns(3)
+        with col_submit:
+            st.subheader(f"{season.SUPER_BOWL_NAME} Pick")
+            _, helmet_col, _ = st.columns(3)
+            helmet_url = lookups.get_helmet_url(picks["SB"])
+            with helmet_col:
+                if helmet_url:
+                    st.image(helmet_url)
+                st.write(picks["SB"])
 
-#     with col_pb:
-#         with st.form(key='pro_bowl'):
-#             st.subheader("Pro Bowl Games")
-#             st.image(lookups.pro_bowl_logo)
-
-#             pro_bowl_select = st.selectbox(
-#                 "Pro Bowl Games Winner",
-#                 ( nfcp, afcp), index= None, placeholder="Who Wins?")
-
-#             submitButton = st.form_submit_button(label = 'Select Pro Bowl Games Winner')
-#             if submitButton:
-#                st.toast('Your Pro Bowl Games Winner has been recorded!', icon = '✅')
-
-
-# st.subheader('5. Super Bowl Pick', divider = True)
-# with st.expander("Choose Your Super Bowl Champion"):
-#     buffer12, col_sb, buffer13= st.columns(3)
-
-#     try:
-#         with col_sb:
-#             with st.form(key='super_bowl'):
-#                 st.subheader("Super Bowl")
-#                 st.image(lookups.super_bowl_logo)
-
-#                 super_bowl_select = st.selectbox(
-#                     "Super Bowl Winner",
-#                     (nfc_champ_select, afc_champ_select), index= None, placeholder="Who Wins?")
-
-#                 submitButton = st.form_submit_button(label = 'Select Super Bowl Winner')
-#                 if submitButton:
-#                     st.toast('Your Super Bowl 58 Champion has been recorded!', icon = '✅')
-
-#     except:
-#         st.write("Choose your Conference Champions First!")
-
-# st.subheader('6. Submit Your Bracket!', divider = True)
-# with st.expander("Check Your Picks and Send Them!"):
-#     col_picks, col_submit= st.columns(2)
-    
-#     try:
-#         with col_picks:
-
-#             picks_row = [name, afc_wc1_select, afc_wc2_select, afc_wc3_select, nfc_wc1_select, nfc_wc2_select, nfc_wc3_select, \
-#                 afc_div1_select, afc_div2_select, nfc_div1_select, nfc_div2_select, nfc_champ_select, afc_champ_select, \
-#                 pro_bowl_select, super_bowl_select ]
-            
-#             st.subheader("AFC Wild Card Picks")
-#             for pick in picks_row[1:4]:
-#                 st.write(pick)
-#             st.subheader("NFC Wild Card Picks")
-#             for pick in picks_row[4:7]:
-#                 st.write(pick)
-#             st.subheader("AFC Divisional Round Picks")
-#             for pick in picks_row[7:9]:
-#                 st.write(pick)
-#             st.subheader("NFC Divisional Round Picks")
-#             for pick in picks_row[9:11]:
-#                 st.write(pick)
-#             st.subheader("Conference Champion Picks")
-#             for pick in picks_row[11:13]:
-#                 st.write(pick)
-#             st.subheader("Pro Bowl Pick")
-#             for pick in picks_row[13:14]:
-#                 st.write(pick)
-        
-
-#         with col_submit:
-#             st.subheader("Super Bowl Pick")
-#             buffer14, helmet, buffer15= st.columns(3)
-#             with helmet:
-#                 for pick in picks_row[14:15]:
-#                     st.image(df_teams.loc[df_teams["name"] == pick[3:]]["helmet"].values[0])
-
-#             pick_submitButton = st.button(label = 'Submit Your Picks!', type = "primary", use_container_width=True)
-
-#             # Load the Google Sheets credentials
-#             scope = ['https://spreadsheets.google.com/feeds', 'https://www.googleapis.com/auth/drive']
-#             creds = ServiceAccountCredentials.from_json_keyfile_dict(json.loads(config.google_credentials, strict=False), scope)
-
-#             # Initialize the Google Sheets client
-#             client = gspread.authorize(creds)
-
-#             # Define the Google Sheet destination URL 
-#             sheet_url = config.google_sheet_url
-
-#             # Write the form submission to the Google Sheet
-#             def write_to_google_sheet(submission):
-#                 sheet = client.open_by_url(sheet_url).sheet1
-#                 transposed_row = [submission]
-#                 sheet.append_rows(transposed_row)
-
-#             if pick_submitButton:
-#                 write_to_google_sheet(picks_row)
-#                 st.success("Picks submitted successfully!")
-
-#     except:
-#         st.write("Finish your Picks First!") 
-
-
-
+            if st.button("Submit Your Picks!", type="primary", use_container_width=True):
+                final_picks = {k: str(v) for k, v in picks.items()}
+                with st.spinner("Submitting your bracket..."):
+                    sheets.append_entry(name, final_picks)
+                st.success(f"Picks submitted successfully for {name.strip()}!")
+                st.toast(f"Your {season.SUPER_BOWL_NAME} bracket has been recorded!", icon="✅")
